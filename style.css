@@ -311,6 +311,14 @@ h2 {
 .modal-buttons button:hover { transform: translateY(-2px); }
 .snooze-btn { background-color: #fdcb6e; color: #2d3436; }
 .done-btn-modal { background-color: #4CAF50; color: white; }
+.confirm-modal-overlay { z-index: 2100; }
+.confirm-modal-content.warning-delete { border-top-color: #ff4d4d; }
+.confirm-modal-content.warning-delete h3 { color: #ff4d4d; }
+.confirm-modal-content.warning-done { border-top-color: #e67e22; }
+.confirm-modal-content.warning-done h3 { color: #e67e22; }
+.cancel-btn-modal { background-color: #dfe6e9; color: #2d3436; }
+.confirm-btn-modal.delete { background-color: #ff4d4d; color: white; }
+.confirm-btn-modal.done { background-color: #4CAF50; color: white; }
 
 /* === STATISTICS DASHBOARD === */
 .stats-container {

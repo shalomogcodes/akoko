@@ -281,11 +281,115 @@ function completeActivity(activity) {
     redrawAll();
 }
 
+let pendingConfirmAction = null;
+
+function closeConfirmModal() {
+    const confirmModal = document.getElementById("confirm-modal");
+    if (confirmModal) {
+        confirmModal.classList.add("hidden");
+    }
+    pendingConfirmAction = null;
+}
+
+function openConfirmModal(options) {
+    const confirmModal = document.getElementById("confirm-modal");
+    const modalContent = document.getElementById("confirm-modal-content");
+    const titleEl = document.getElementById("confirm-title");
+    const msgEl = document.getElementById("confirm-message");
+    const okBtn = document.getElementById("confirm-ok-btn");
+
+    if (!confirmModal || !modalContent || !titleEl || !msgEl || !okBtn) return;
+
+    titleEl.textContent = options.title;
+    msgEl.textContent = options.message;
+    okBtn.textContent = options.confirmText || "Confirm";
+
+    modalContent.classList.remove("warning-delete", "warning-done");
+    okBtn.classList.remove("delete", "done");
+
+    if (options.variant === "delete") {
+        modalContent.classList.add("warning-delete");
+        okBtn.classList.add("delete");
+    } else if (options.variant === "done") {
+        modalContent.classList.add("warning-done");
+        okBtn.classList.add("done");
+    }
+
+    pendingConfirmAction = options.onConfirm || null;
+    confirmModal.classList.remove("hidden");
+}
+
+const confirmCancelBtn = document.getElementById("confirm-cancel-btn");
+const confirmOkBtn = document.getElementById("confirm-ok-btn");
+const confirmModalEl = document.getElementById("confirm-modal");
+
+if (confirmCancelBtn) {
+    confirmCancelBtn.addEventListener("click", closeConfirmModal);
+}
+if (confirmOkBtn) {
+    confirmOkBtn.addEventListener("click", function() {
+        const action = pendingConfirmAction;
+        closeConfirmModal();
+        if (typeof action === "function") {
+            action();
+        }
+    });
+}
+if (confirmModalEl) {
+    confirmModalEl.addEventListener("click", function(event) {
+        if (event.target === confirmModalEl) {
+            closeConfirmModal();
+        }
+    });
+}
+document.addEventListener("keydown", function(event) {
+    if (event.key === "Escape" && confirmModalEl && !confirmModalEl.classList.contains("hidden")) {
+        closeConfirmModal();
+    }
+});
+
+function confirmDeleteActivity(activity) {
+    openConfirmModal({
+        title: "⚠️ Delete Activity?",
+        message: `Are you sure you want to delete "${activity.name}"? This action cannot be undone.`,
+        confirmText: "Delete",
+        variant: "delete",
+        onConfirm: function() {
+            const index = myActivities.indexOf(activity);
+            if (index !== -1) myActivities.splice(index, 1);
+            if (editingActivity === activity) {
+                resetEditState(true);
+            }
+            saveActivities();
+            redrawAll();
+            showToast("Activity deleted.");
+        }
+    });
+}
+
+function confirmDoneActivity(activity, onConfirmed) {
+    const repeat = activity.repeat || "None";
+    const repeatNote = repeat !== "None"
+        ? ` The next ${repeat.toLowerCase()} occurrence will be scheduled automatically.`
+        : "";
+    openConfirmModal({
+        title: "⚠️ Mark Activity as Done?",
+        message: `Are you sure you are done with "${activity.name}"?${repeatNote}`,
+        confirmText: "Yes, Mark Done",
+        variant: "done",
+        onConfirm: function() {
+            completeActivity(activity);
+            if (typeof onConfirmed === "function") {
+                onConfirmed();
+            }
+        }
+    });
+}
+
 function markActivityDone() {
     if (currentDueActivity) {
         const activity = currentDueActivity;
-        completeActivity(activity);
-        closeModal();
+        confirmDoneActivity(activity, closeModal);
     }
 }
 
@@ -591,14 +695,7 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     deleteBtn.textContent = "Delete";
     deleteBtn.className = "delete-btn";
     deleteBtn.addEventListener("click", function() {
-        const index = myActivities.indexOf(activity);
-        if (index !== -1) myActivities.splice(index, 1);
-        if (editingActivity === activity) {
-            resetEditState(true);
-        }
-        saveActivities();
-        redrawAll();
-        showToast("Activity deleted.");
+        confirmDeleteActivity(activity);
     });
     buttonContainer.appendChild(deleteBtn);
     
@@ -607,7 +704,7 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         doneBtn.textContent = "Done";
         doneBtn.className = "done-btn";
         doneBtn.addEventListener("click", function() {
-            completeActivity(activity);
+            confirmDoneActivity(activity);
         });
         buttonContainer.appendChild(doneBtn);
     }
