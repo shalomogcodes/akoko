@@ -9,7 +9,10 @@ const intro = document.getElementById("intro");
 intro.textContent = "Daily Moves: Mapped and Planned.";
 
 const activityInput = document.getElementById("activity");
+const activityDateInput = document.getElementById("activity-date");
 const activityForm = document.getElementById("activity-form");
+
+// Default the date input to empty (user must select)
 
 function saveActivities() {
     try {
@@ -791,13 +794,21 @@ activityForm.addEventListener("submit", function (event) {
 const clearCompletedBtn = document.getElementById("clear-completed-btn");
 if (clearCompletedBtn) {
     clearCompletedBtn.addEventListener("click", function() {
-        if (editingActivity && editingActivity.isCompleted) {
-            resetEditState(true);
-        }
-        myActivities = myActivities.filter(act => !act.isCompleted);
-        saveActivities();
-        redrawAll();
-        showToast("Completed activities cleared!");
+        openConfirmModal({
+            title: "⚠️ Clear Completed Activities?",
+            message: "Are you sure you want to remove all completed activities? This cannot be undone.",
+            confirmText: "Clear All",
+            variant: "delete",
+            onConfirm: function() {
+                if (editingActivity && editingActivity.isCompleted) {
+                    resetEditState(true);
+                }
+                myActivities = myActivities.filter(act => !act.isCompleted);
+                saveActivities();
+                redrawAll();
+                showToast("Completed activities cleared!");
+            }
+        });
     });
 }
 
