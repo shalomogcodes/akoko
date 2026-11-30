@@ -138,15 +138,15 @@
             </div>
         </div>
 
-        <!-- Warning Banner -->
-        <div id="warning-banner" class="warning-banner hidden" role="alertdialog" aria-labelledby="warning-title" aria-describedby="warning-message">
-            <div class="warning-banner-text">
-                <strong id="warning-title">⚠️ Confirm Action</strong>
-                <span id="warning-message">Please confirm this action.</span>
-            </div>
-            <div class="warning-banner-actions">
-                <button id="warning-cancel-btn" class="cancel-btn-banner" type="button">Cancel</button>
-                <button id="warning-ok-btn" class="confirm-btn-banner" type="button">Confirm</button>
+        <!-- Warning Confirmation Modal (same style as snooze modal) -->
+        <div id="warning-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h3 id="warning-title">⚠️ Are you sure?</h3>
+                <p id="warning-message">Please confirm this action.</p>
+                <div class="modal-buttons">
+                    <button id="warning-cancel-btn" class="snooze-btn" type="button">Cancel</button>
+                    <button id="warning-ok-btn" class="done-btn-modal" type="button">Confirm</button>
+                </div>
             </div>
         </div>
 

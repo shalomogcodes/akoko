@@ -283,67 +283,66 @@ function completeActivity(activity) {
 
 let pendingWarningAction = null;
 
-function closeWarningBanner() {
-    const warningBanner = document.getElementById("warning-banner");
-    if (warningBanner) {
-        warningBanner.classList.add("hidden");
+function closeWarningModal() {
+    const modal = document.getElementById("warning-modal");
+    if (modal) {
+        modal.classList.add("hidden");
     }
     pendingWarningAction = null;
 }
 
-function openWarningBanner(options) {
-    const warningBanner = document.getElementById("warning-banner");
+function openWarningModal(options) {
+    const modal = document.getElementById("warning-modal");
     const titleEl = document.getElementById("warning-title");
     const msgEl = document.getElementById("warning-message");
     const okBtn = document.getElementById("warning-ok-btn");
 
-    if (!warningBanner || !titleEl || !msgEl || !okBtn) return;
+    if (!modal || !titleEl || !msgEl || !okBtn) return;
 
     titleEl.textContent = options.title;
     msgEl.textContent = options.message;
     okBtn.textContent = options.confirmText || "Confirm";
 
-    warningBanner.classList.remove("warning-delete", "warning-done");
-    okBtn.classList.remove("delete", "done", "warn");
-
+    okBtn.className = "done-btn-modal";
     if (options.variant === "delete") {
-        warningBanner.classList.add("warning-delete");
-        okBtn.classList.add("delete");
-    } else if (options.variant === "done") {
-        warningBanner.classList.add("warning-done");
-        okBtn.classList.add("done");
-    } else {
-        okBtn.classList.add("warn");
+        okBtn.className = "warning-delete-btn";
     }
 
     pendingWarningAction = options.onConfirm || null;
-    warningBanner.classList.remove("hidden");
+    modal.classList.remove("hidden");
 }
 
 const warningCancelBtn = document.getElementById("warning-cancel-btn");
 const warningOkBtn = document.getElementById("warning-ok-btn");
-const warningBannerEl = document.getElementById("warning-banner");
+const warningModalEl = document.getElementById("warning-modal");
 
 if (warningCancelBtn) {
-    warningCancelBtn.addEventListener("click", closeWarningBanner);
+    warningCancelBtn.addEventListener("click", closeWarningModal);
 }
 if (warningOkBtn) {
     warningOkBtn.addEventListener("click", function() {
         const action = pendingWarningAction;
-        closeWarningBanner();
+        closeWarningModal();
         if (typeof action === "function") {
             action();
         }
     });
 }
+if (warningModalEl) {
+    warningModalEl.addEventListener("click", function(event) {
+        if (event.target === warningModalEl) {
+            closeWarningModal();
+        }
+    });
+}
 document.addEventListener("keydown", function(event) {
-    if (event.key === "Escape" && warningBannerEl && !warningBannerEl.classList.contains("hidden")) {
-        closeWarningBanner();
+    if (event.key === "Escape" && warningModalEl && !warningModalEl.classList.contains("hidden")) {
+        closeWarningModal();
     }
 });
 
 function confirmDeleteActivity(activity) {
-    openWarningBanner({
+    openWarningModal({
         title: "⚠️ Delete Activity?",
         message: `Are you sure you want to delete "${activity.name}"? This cannot be undone.`,
         confirmText: "Delete",
@@ -366,10 +365,10 @@ function confirmDoneActivity(activity, onConfirmed) {
     const repeatNote = repeat !== "None"
         ? ` Next ${repeat.toLowerCase()} occurrence will be scheduled.`
         : "";
-    openWarningBanner({
-        title: "⚠️ Mark Activity as Done?",
+    openWarningModal({
+        title: "⚠️ Mark as Done?",
         message: `Are you sure you are done with "${activity.name}"?${repeatNote}`,
-        confirmText: "Yes, Mark Done",
+        confirmText: "Mark as Done",
         variant: "done",
         onConfirm: function() {
             completeActivity(activity);
@@ -778,7 +777,7 @@ activityForm.addEventListener("submit", function (event) {
 
         const todayString = getTodayDateString();
         if (activityDate < todayString) {
-            openWarningBanner({
+            openWarningModal({
                 title: "⚠️ Past Date Selected",
                 message: "This date is in the past. Do you want to add it to your Overdue list?",
                 confirmText: "Add to Overdue",
@@ -794,7 +793,7 @@ activityForm.addEventListener("submit", function (event) {
 const clearCompletedBtn = document.getElementById("clear-completed-btn");
 if (clearCompletedBtn) {
     clearCompletedBtn.addEventListener("click", function() {
-        openWarningBanner({
+        openWarningModal({
             title: "⚠️ Clear Completed Activities?",
             message: "Are you sure you want to remove all completed activities? This cannot be undone.",
             confirmText: "Clear All",
