@@ -281,77 +281,71 @@ function completeActivity(activity) {
     redrawAll();
 }
 
-let pendingConfirmAction = null;
+let pendingWarningAction = null;
 
-function closeConfirmModal() {
-    const confirmModal = document.getElementById("confirm-modal");
-    if (confirmModal) {
-        confirmModal.classList.add("hidden");
+function closeWarningBanner() {
+    const warningBanner = document.getElementById("warning-banner");
+    if (warningBanner) {
+        warningBanner.classList.add("hidden");
     }
-    pendingConfirmAction = null;
+    pendingWarningAction = null;
 }
 
-function openConfirmModal(options) {
-    const confirmModal = document.getElementById("confirm-modal");
-    const modalContent = document.getElementById("confirm-modal-content");
-    const titleEl = document.getElementById("confirm-title");
-    const msgEl = document.getElementById("confirm-message");
-    const okBtn = document.getElementById("confirm-ok-btn");
+function openWarningBanner(options) {
+    const warningBanner = document.getElementById("warning-banner");
+    const titleEl = document.getElementById("warning-title");
+    const msgEl = document.getElementById("warning-message");
+    const okBtn = document.getElementById("warning-ok-btn");
 
-    if (!confirmModal || !modalContent || !titleEl || !msgEl || !okBtn) return;
+    if (!warningBanner || !titleEl || !msgEl || !okBtn) return;
 
     titleEl.textContent = options.title;
     msgEl.textContent = options.message;
     okBtn.textContent = options.confirmText || "Confirm";
 
-    modalContent.classList.remove("warning-delete", "warning-done");
-    okBtn.classList.remove("delete", "done");
+    warningBanner.classList.remove("warning-delete", "warning-done");
+    okBtn.classList.remove("delete", "done", "warn");
 
     if (options.variant === "delete") {
-        modalContent.classList.add("warning-delete");
+        warningBanner.classList.add("warning-delete");
         okBtn.classList.add("delete");
     } else if (options.variant === "done") {
-        modalContent.classList.add("warning-done");
+        warningBanner.classList.add("warning-done");
         okBtn.classList.add("done");
+    } else {
+        okBtn.classList.add("warn");
     }
 
-    pendingConfirmAction = options.onConfirm || null;
-    confirmModal.classList.remove("hidden");
+    pendingWarningAction = options.onConfirm || null;
+    warningBanner.classList.remove("hidden");
 }
 
-const confirmCancelBtn = document.getElementById("confirm-cancel-btn");
-const confirmOkBtn = document.getElementById("confirm-ok-btn");
-const confirmModalEl = document.getElementById("confirm-modal");
+const warningCancelBtn = document.getElementById("warning-cancel-btn");
+const warningOkBtn = document.getElementById("warning-ok-btn");
+const warningBannerEl = document.getElementById("warning-banner");
 
-if (confirmCancelBtn) {
-    confirmCancelBtn.addEventListener("click", closeConfirmModal);
+if (warningCancelBtn) {
+    warningCancelBtn.addEventListener("click", closeWarningBanner);
 }
-if (confirmOkBtn) {
-    confirmOkBtn.addEventListener("click", function() {
-        const action = pendingConfirmAction;
-        closeConfirmModal();
+if (warningOkBtn) {
+    warningOkBtn.addEventListener("click", function() {
+        const action = pendingWarningAction;
+        closeWarningBanner();
         if (typeof action === "function") {
             action();
         }
     });
 }
-if (confirmModalEl) {
-    confirmModalEl.addEventListener("click", function(event) {
-        if (event.target === confirmModalEl) {
-            closeConfirmModal();
-        }
-    });
-}
 document.addEventListener("keydown", function(event) {
-    if (event.key === "Escape" && confirmModalEl && !confirmModalEl.classList.contains("hidden")) {
-        closeConfirmModal();
+    if (event.key === "Escape" && warningBannerEl && !warningBannerEl.classList.contains("hidden")) {
+        closeWarningBanner();
     }
 });
 
 function confirmDeleteActivity(activity) {
-    openConfirmModal({
+    openWarningBanner({
         title: "⚠️ Delete Activity?",
-        message: `Are you sure you want to delete "${activity.name}"? This action cannot be undone.`,
+        message: `Are you sure you want to delete "${activity.name}"? This cannot be undone.`,
         confirmText: "Delete",
         variant: "delete",
         onConfirm: function() {
@@ -370,9 +364,9 @@ function confirmDeleteActivity(activity) {
 function confirmDoneActivity(activity, onConfirmed) {
     const repeat = activity.repeat || "None";
     const repeatNote = repeat !== "None"
-        ? ` The next ${repeat.toLowerCase()} occurrence will be scheduled automatically.`
+        ? ` Next ${repeat.toLowerCase()} occurrence will be scheduled.`
         : "";
-    openConfirmModal({
+    openWarningBanner({
         title: "⚠️ Mark Activity as Done?",
         message: `Are you sure you are done with "${activity.name}"?${repeatNote}`,
         confirmText: "Yes, Mark Done",
@@ -741,6 +735,18 @@ activityForm.addEventListener("submit", function (event) {
     const activityDescription = document.getElementById("activity-description").value;
     const activityRepeat = document.getElementById("repeat").value;
 
+    const finalizeFormSubmit = () => {
+        saveActivities();
+        redrawAll();
+        if (time24Hour) {
+            requestNotificationPermission().then(checkForNotifications);
+        }
+        activityForm.reset();
+        if (activityDateInput) {
+            activityDateInput.value = getTodayDateString();
+        }
+    };
+
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
     if (editingIndex !== -1) {
         const originalActivity = myActivities[editingIndex];
@@ -753,46 +759,56 @@ activityForm.addEventListener("submit", function (event) {
         };
         resetEditState(false);
         showToast("Activity updated successfully!");
+        finalizeFormSubmit();
     } else {
         if (editingActivity) {
             resetEditState(false);
         }
+        const addActivity = () => {
+            myActivities.push({
+                name: activityName, date: activityDate, time: activityTime,
+                priority: activityPriority, description: activityDescription,
+                repeat: activityRepeat,
+                isCompleted: false,
+                notified: false
+            });
+            showToast("Activity added successfully!");
+            finalizeFormSubmit();
+        };
+
         const todayString = getTodayDateString();
         if (activityDate < todayString) {
-            const isConfirmed = confirm("⚠️ This date is in the past! Do you want to add this to your Overdue list?");
-            if (!isConfirmed) return; 
+            openWarningBanner({
+                title: "⚠️ Past Date Selected",
+                message: "This date is in the past. Do you want to add it to your Overdue list?",
+                confirmText: "Add to Overdue",
+                variant: "warn",
+                onConfirm: addActivity
+            });
+            return;
         }
-        myActivities.push({
-            name: activityName, date: activityDate, time: activityTime,
-            priority: activityPriority, description: activityDescription,
-            repeat: activityRepeat,
-            isCompleted: false,
-            notified: false
-        });
-        showToast("Activity added successfully!");
-    }
-    saveActivities();
-    redrawAll();
-    if (time24Hour) {
-        requestNotificationPermission().then(checkForNotifications);
-    }
-    activityForm.reset();
-    if (activityDateInput) {
-        activityDateInput.value = getTodayDateString();
+        addActivity();
     }
 });
 
 const clearCompletedBtn = document.getElementById("clear-completed-btn");
 if (clearCompletedBtn) {
     clearCompletedBtn.addEventListener("click", function() {
-        if (!confirm("Clear all completed activities?")) return;
-        if (editingActivity && editingActivity.isCompleted) {
-            resetEditState(true);
-        }
-        myActivities = myActivities.filter(act => !act.isCompleted);
-        saveActivities();
-        redrawAll();
-        showToast("Completed activities cleared!");
+        openWarningBanner({
+            title: "⚠️ Clear Completed Activities?",
+            message: "Are you sure you want to remove all completed activities? This cannot be undone.",
+            confirmText: "Clear All",
+            variant: "delete",
+            onConfirm: function() {
+                if (editingActivity && editingActivity.isCompleted) {
+                    resetEditState(true);
+                }
+                myActivities = myActivities.filter(act => !act.isCompleted);
+                saveActivities();
+                redrawAll();
+                showToast("Completed activities cleared!");
+            }
+        });
     });
 }
 

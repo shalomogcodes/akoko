@@ -311,14 +311,96 @@ h2 {
 .modal-buttons button:hover { transform: translateY(-2px); }
 .snooze-btn { background-color: #fdcb6e; color: #2d3436; }
 .done-btn-modal { background-color: #4CAF50; color: white; }
-.confirm-modal-overlay { z-index: 2100; }
-.confirm-modal-content.warning-delete { border-top-color: #ff4d4d; }
-.confirm-modal-content.warning-delete h3 { color: #ff4d4d; }
-.confirm-modal-content.warning-done { border-top-color: #e67e22; }
-.confirm-modal-content.warning-done h3 { color: #e67e22; }
-.cancel-btn-modal { background-color: #dfe6e9; color: #2d3436; }
-.confirm-btn-modal.delete { background-color: #ff4d4d; color: white; }
-.confirm-btn-modal.done { background-color: #4CAF50; color: white; }
+
+/* === WARNING BANNER === */
+.warning-banner {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 32px);
+    max-width: 640px;
+    background-color: var(--card-bg);
+    color: var(--text-color);
+    border-left: 5px solid #e67e22;
+    border-radius: 10px;
+    padding: 14px 18px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    z-index: 2100;
+    box-sizing: border-box;
+    animation: bannerSlideDown 0.22s ease-out;
+}
+.warning-banner.hidden {
+    display: none;
+}
+.warning-banner.warning-delete {
+    border-left-color: #ff4d4d;
+}
+.warning-banner.warning-done {
+    border-left-color: #e67e22;
+}
+.warning-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1 1 260px;
+    min-width: 0;
+}
+.warning-banner-text strong {
+    font-size: 14px;
+    color: #e67e22;
+}
+.warning-banner.warning-delete .warning-banner-text strong {
+    color: #ff4d4d;
+}
+.warning-banner-text span {
+    font-size: 13px;
+    color: var(--desc-text);
+    line-height: 1.4;
+}
+.warning-banner-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.warning-banner-actions button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 13px;
+    transition: transform 0.2s, opacity 0.2s;
+}
+.warning-banner-actions button:hover {
+    transform: translateY(-1px);
+    opacity: 0.92;
+}
+.cancel-btn-banner {
+    background-color: #dfe6e9;
+    color: #2d3436;
+}
+.confirm-btn-banner.delete {
+    background-color: #ff4d4d;
+    color: white;
+}
+.confirm-btn-banner.done {
+    background-color: #4CAF50;
+    color: white;
+}
+.confirm-btn-banner.warn {
+    background-color: #e67e22;
+    color: white;
+}
+@keyframes bannerSlideDown {
+    from { opacity: 0; transform: translate(-50%, -12px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
 
 /* === STATISTICS DASHBOARD === */
 .stats-container {
