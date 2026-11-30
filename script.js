@@ -9,13 +9,7 @@ const intro = document.getElementById("intro");
 intro.textContent = "Daily Moves: Mapped and Planned.";
 
 const activityInput = document.getElementById("activity");
-const activityDateInput = document.getElementById("activity-date");
 const activityForm = document.getElementById("activity-form");
-
-// Default the date input to today
-if (activityDateInput) {
-    activityDateInput.value = getTodayDateString();
-}
 
 function saveActivities() {
     try {
@@ -36,9 +30,6 @@ function resetEditState(clearForm = false) {
         }
         if (clearForm) {
             activityForm.reset();
-            if (activityDateInput) {
-                activityDateInput.value = getTodayDateString();
-            }
         }
     }
 }
@@ -751,9 +742,6 @@ activityForm.addEventListener("submit", function (event) {
             requestNotificationPermission().then(checkForNotifications);
         }
         activityForm.reset();
-        if (activityDateInput) {
-            activityDateInput.value = getTodayDateString();
-        }
     };
 
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
