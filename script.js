@@ -78,100 +78,33 @@ function showToast(message) {
 }
 
 // --- NOTIFICATION & SOUND FUNCTIONS ---
-const notifyToggleBtn = document.getElementById("notify-toggle");
-
-function updateNotificationButton() {
-    if (!notifyToggleBtn) return;
-    notifyToggleBtn.classList.remove("granted", "blocked");
-
+function requestNotificationPermission() {
     if (!("Notification" in window)) {
-        notifyToggleBtn.style.display = "none";
-        return;
-    }
-
-    if (Notification.permission === "granted") {
-        notifyToggleBtn.textContent = "🔔 Pop-ups On";
-        notifyToggleBtn.title = "Windows pop-up alerts are enabled (click to test)";
-        notifyToggleBtn.classList.add("granted");
-    } else if (Notification.permission === "denied") {
-        notifyToggleBtn.textContent = "🔕 Pop-ups Blocked";
-        notifyToggleBtn.title = "Notifications are blocked in your browser or opened via file://";
-        notifyToggleBtn.classList.add("blocked");
-    } else if (window.location.protocol === "file:") {
-        notifyToggleBtn.textContent = "⚠️ Use localhost/HTTPS";
-        notifyToggleBtn.title = "Open via http://localhost or HTTPS for Windows pop-up notifications";
-        notifyToggleBtn.classList.add("blocked");
-    } else {
-        notifyToggleBtn.textContent = "🔔 Enable Pop-ups";
-        notifyToggleBtn.title = "Enable Windows pop-up notifications";
-    }
-}
-
-function requestNotificationPermission(showFeedback = false) {
-    if (!("Notification" in window)) {
-        if (showFeedback) showToast("This browser does not support pop-up notifications.");
         return Promise.resolve("unsupported");
     }
     if (window.location.protocol === "file:" && Notification.permission !== "granted") {
-        if (showFeedback) {
-            showToast("Open via http://localhost or HTTPS (GitHub Pages) for Windows pop-up alerts.");
-        }
-        updateNotificationButton();
         return Promise.resolve(Notification.permission);
     }
     if (Notification.permission !== "default") {
-        updateNotificationButton();
         return Promise.resolve(Notification.permission);
     }
 
     try {
-        return Promise.resolve(Notification.requestPermission()).then(function(permission) {
-            updateNotificationButton();
-            if (showFeedback) {
-                if (permission === "granted") {
-                    showDesktopNotification(
-                        "Pop-up Alerts Enabled",
-                        "You will receive Windows pop-up notifications when an activity is due.",
-                        "akoko-enabled"
-                    );
-                    showToast("Windows pop-up notifications enabled!");
-                } else if (permission === "denied") {
-                    showToast("Pop-up notifications blocked. Allow notifications in browser settings.");
-                }
-            }
-            return permission;
-        }).catch(function(error) {
+        return Promise.resolve(Notification.requestPermission()).catch(function(error) {
             console.log("Permission request failed:", error);
-            updateNotificationButton();
             return "denied";
         });
     } catch (error) {
         console.log("Permission request failed:", error);
-        updateNotificationButton();
         return Promise.resolve("denied");
     }
 }
 
-if (notifyToggleBtn) {
-    notifyToggleBtn.addEventListener("click", function() {
-        if (!("Notification" in window)) return;
-
-        if (Notification.permission === "granted") {
-            showDesktopNotification(
-                "Test Reminder",
-                "Windows pop-up notifications are working!",
-                "akoko-test-" + Date.now()
-            );
-            playNotificationSound();
-            showToast("Test pop-up notification sent!");
-        } else if (Notification.permission === "denied") {
-            showToast("Notifications are blocked — allow them in your browser site settings.");
-        } else {
-            requestNotificationPermission(true);
-        }
-    });
+if ("Notification" in window && Notification.permission === "default" && window.location.protocol !== "file:") {
+    document.addEventListener("click", function() {
+        requestNotificationPermission();
+    }, { once: true });
 }
-updateNotificationButton();
 
 function playNotificationSound() {
     try {
@@ -275,7 +208,7 @@ function openModal(activity) {
             hintEl.textContent = "Windows pop-ups are blocked. Allow Notifications in your browser site settings & Windows Settings.";
             hintEl.classList.remove("hidden");
         } else if ("Notification" in window && Notification.permission !== "granted") {
-            hintEl.textContent = "Tip: Click '🔔 Enable Pop-ups' at the top to also get Windows pop-out banners.";
+            hintEl.textContent = "Allow notifications in your browser to also get Windows pop-out banners.";
             hintEl.classList.remove("hidden");
         } else {
             hintEl.textContent = "";
