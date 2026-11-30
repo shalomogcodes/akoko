@@ -1,6 +1,9 @@
 let myActivities = [];
-let editIndex = -1; 
-let currentDueActivity = null; 
+let editingActivity = null;
+let currentDueActivity = null;
+let dueNotificationQueue = [];
+let toastTimer = null;
+let lastCheckedDate = getTodayDateString();
 
 const intro = document.getElementById("intro");
 intro.textContent = "Daily Moves: Mapped and Planned.";
@@ -12,6 +15,32 @@ const activityForm = document.getElementById("activity-form");
 // Default the date input to today
 if (activityDateInput) {
     activityDateInput.value = getTodayDateString();
+}
+
+function saveActivities() {
+    try {
+        localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+    } catch (error) {
+        console.error("Failed to save activities:", error);
+    }
+}
+
+function resetEditState(clearForm = false) {
+    editingActivity = null;
+    if (activityForm) {
+        const submitBtn = activityForm.querySelector("button[type='submit']");
+        if (submitBtn) {
+            submitBtn.textContent = "Add Activity";
+            submitBtn.style.backgroundColor = "";
+            submitBtn.style.color = "";
+        }
+        if (clearForm) {
+            activityForm.reset();
+            if (activityDateInput) {
+                activityDateInput.value = getTodayDateString();
+            }
+        }
+    }
 }
 
 // --- DARK MODE TOGGLE LOGIC ---
@@ -36,9 +65,15 @@ if (themeToggleBtn) {
 function showToast(message) {
     const toast = document.getElementById("toast-message");
     if (toast) {
+        if (toastTimer) {
+            clearTimeout(toastTimer);
+        }
         toast.textContent = message;
-        toast.classList.add("show"); 
-        setTimeout(function() { toast.classList.remove("show"); }, 3000);
+        toast.classList.add("show");
+        toastTimer = setTimeout(function() {
+            toast.classList.remove("show");
+            toastTimer = null;
+        }, 3000);
     }
 }
 
@@ -67,6 +102,10 @@ function playNotificationSound() {
         
         gainNode.gain.setValueAtTime(0.15, ctx.currentTime);
         gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+
+        oscillator.onended = function() {
+            ctx.close().catch(function() {});
+        };
         
         oscillator.start();
         oscillator.stop(ctx.currentTime + 0.5);
@@ -75,10 +114,14 @@ function playNotificationSound() {
 
 function sendNotification(title, body) {
     if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("⏰ Reminder: " + title, {
-            body: body || "It's time for this activity!",
-            icon: "favicon.ico"
-        });
+        try {
+            new Notification("⏰ Reminder: " + title, {
+                body: body || "It's time for this activity!",
+                icon: "favicon.ico"
+            });
+        } catch (error) {
+            console.log("Notification failed:", error);
+        }
     }
     playNotificationSound();
 }
@@ -90,9 +133,20 @@ function openModal(activity) {
     document.getElementById("snooze-modal").classList.remove("hidden");
 }
 
+function showNextModal() {
+    while (dueNotificationQueue.length > 0) {
+        const nextActivity = dueNotificationQueue.shift();
+        if (myActivities.includes(nextActivity) && !nextActivity.isCompleted) {
+            openModal(nextActivity);
+            return;
+        }
+    }
+}
+
 function closeModal() {
     document.getElementById("snooze-modal").classList.add("hidden");
     currentDueActivity = null;
+    showNextModal();
 }
 
 // Shared helper to complete single or recurring activities
@@ -109,13 +163,14 @@ function completeActivity(activity) {
         } else if (repeat === "Weekly") {
             currentDateObj.setDate(currentDateObj.getDate() + 7);
         } else if (repeat === "Monthly") {
-            currentDateObj.setMonth(currentDateObj.getMonth() + 1);
+            const targetMonth = currentDateObj.getMonth() + 1;
+            currentDateObj.setDate(1);
+            currentDateObj.setMonth(targetMonth);
+            const daysInTargetMonth = new Date(currentDateObj.getFullYear(), currentDateObj.getMonth() + 1, 0).getDate();
+            currentDateObj.setDate(Math.min(d, daysInTargetMonth));
         }
 
-        const nextYear = currentDateObj.getFullYear();
-        const nextMonth = String(currentDateObj.getMonth() + 1).padStart(2, '0');
-        const nextDay = String(currentDateObj.getDate()).padStart(2, '0');
-        const nextDateString = `${nextYear}-${nextMonth}-${nextDay}`;
+        const nextDateString = formatDateString(currentDateObj);
 
         myActivities.push({
             name: activity.name,
@@ -132,32 +187,37 @@ function completeActivity(activity) {
         showToast("Activity marked as done!");
     }
 
-    localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+    if (editingActivity === activity) {
+        resetEditState(true);
+    }
+
+    saveActivities();
     redrawAll();
 }
 
 function markActivityDone() {
     if (currentDueActivity) {
         const activity = currentDueActivity;
-        closeModal();
         completeActivity(activity);
+        closeModal();
     }
 }
 
 function snoozeActivity(minutes) {
     if (!currentDueActivity) return;
-    const now = new Date();
-    now.setMinutes(now.getMinutes() + minutes);
+    const snoozeUntil = new Date();
+    snoozeUntil.setMinutes(snoozeUntil.getMinutes() + minutes);
     
-    const newHours = now.getHours().toString().padStart(2, '0');
-    const newMinutes = now.getMinutes().toString().padStart(2, '0');
+    const newHours = snoozeUntil.getHours().toString().padStart(2, '0');
+    const newMinutes = snoozeUntil.getMinutes().toString().padStart(2, '0');
     const newTime24 = newHours + ':' + newMinutes;
     const newTime12 = convertTo12Hour(newTime24);
     
+    currentDueActivity.date = formatDateString(snoozeUntil);
     currentDueActivity.time = newTime12;
     currentDueActivity.notified = false; 
     
-    localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+    saveActivities();
     closeModal();
     redrawAll();
     showToast("Snoozed for " + minutes + " minutes!");
@@ -165,34 +225,47 @@ function snoozeActivity(minutes) {
 
 function checkForNotifications() {
     const now = new Date();
-    const todayString = getTodayDateString(); 
+    const todayString = formatDateString(now);
+
+    if (todayString !== lastCheckedDate) {
+        lastCheckedDate = todayString;
+        redrawAll();
+    }
     
     const currentHours = now.getHours().toString().padStart(2, '0');
     const currentMinutes = now.getMinutes().toString().padStart(2, '0');
     const currentTime24 = currentHours + ':' + currentMinutes;
+    let didNotify = false;
 
     myActivities.forEach(function(activity) {
         if (activity.date === todayString && !activity.isCompleted && !activity.notified && activity.time) {
             const activityTime24 = convertTo24Hour(activity.time);
-            if (activityTime24 === currentTime24) {
+            if (activityTime24 <= currentTime24) {
                 sendNotification(activity.name, activity.description);
-                openModal(activity); 
                 activity.notified = true;
-                localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+                didNotify = true;
+                dueNotificationQueue.push(activity);
             }
         }
     });
+
+    if (didNotify) {
+        saveActivities();
+    }
+    if (!currentDueActivity && dueNotificationQueue.length > 0) {
+        showNextModal();
+    }
 }
 
-setInterval(checkForNotifications, 15000);
-checkForNotifications(); 
+function formatDateString(dateObj) {
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
 
 function getTodayDateString() {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return formatDateString(new Date());
 }
 
 function convertTo12Hour(time24) {
@@ -316,13 +389,14 @@ function exportToCSV() {
         return;
     }
 
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "Name,Date,Time,Priority,Description,Repeat,Status\n";
+    let csvContent = "Name,Date,Time,Priority,Description,Repeat,Status\r\n";
 
     myActivities.forEach(function(activity) {
         const escapeText = (text) => {
-            if (!text) return "";
-            return '"' + text.replace(/"/g, '""') + '"';
+            if (text == null) return "";
+            const str = String(text);
+            if (!str) return "";
+            return '"' + str.replace(/"/g, '""') + '"';
         };
 
         const todayString = getTodayDateString();
@@ -333,23 +407,25 @@ function exportToCSV() {
 
         const row = [
             escapeText(activity.name),
-            activity.date,
-            activity.time,
-            activity.priority,
+            escapeText(activity.date),
+            escapeText(activity.time),
+            escapeText(activity.priority),
             escapeText(activity.description),
-            activity.repeat || "None",
+            escapeText(activity.repeat || "None"),
             status
         ].join(",");
         csvContent += row + "\r\n";
     });
 
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", "my_scheduler_activities.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     
     showToast("Activities exported successfully!");
 }
@@ -368,7 +444,7 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     const isCompleted = activity.isCompleted;
     const repeat = activity.repeat || "None";
 
-    const card = document.createElement("div");
+    const card = document.createElement("li");
     card.className = "activity-card";
     
     if (isCompleted) {
@@ -416,7 +492,7 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         document.getElementById("priority").value = activity.priority;
         document.getElementById("repeat").value = repeat;
         
-        editIndex = myActivities.indexOf(activity); 
+        editingActivity = activity;
         const submitBtn = activityForm.querySelector("button[type='submit']");
         submitBtn.textContent = isOverdue ? "Reschedule Activity" : "Update Activity";
         submitBtn.style.backgroundColor = isOverdue ? "#e67e22" : "#fdcb6e"; 
@@ -431,7 +507,10 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     deleteBtn.addEventListener("click", function() {
         const index = myActivities.indexOf(activity);
         if (index !== -1) myActivities.splice(index, 1);
-        localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+        if (editingActivity === activity) {
+            resetEditState(true);
+        }
+        saveActivities();
         redrawAll();
         showToast("Activity deleted.");
     });
@@ -466,6 +545,12 @@ function drawActivity(activity, targetListId, isOverdue = false) {
 activityForm.addEventListener("submit", function (event) {
     event.preventDefault();
     const activityName = activityInput.value.trim();
+    if (!activityName) {
+        showToast("Please enter an activity name!");
+        activityInput.focus();
+        return;
+    }
+
     const activityDate = document.getElementById("activity-date").value || getTodayDateString();
     const time24Hour = document.getElementById("activity-time").value;
     const activityTime = convertTo12Hour(time24Hour); 
@@ -477,22 +562,22 @@ activityForm.addEventListener("submit", function (event) {
         requestNotificationPermission();
     }
 
-    if (editIndex !== -1) {
-        const originalActivity = myActivities[editIndex];
-        myActivities[editIndex] = {
+    const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
+    if (editingIndex !== -1) {
+        const originalActivity = myActivities[editingIndex];
+        myActivities[editingIndex] = {
             name: activityName, date: activityDate, time: activityTime,
             priority: activityPriority, description: activityDescription,
             repeat: activityRepeat,
             isCompleted: originalActivity.isCompleted,
             notified: false
         };
-        editIndex = -1;
-        const submitBtn = activityForm.querySelector("button[type='submit']");
-        submitBtn.textContent = "Add Activity";
-        submitBtn.style.backgroundColor = ""; 
-        submitBtn.style.color = "";
+        resetEditState(false);
         showToast("Activity updated successfully!");
     } else {
+        if (editingActivity) {
+            resetEditState(false);
+        }
         const todayString = getTodayDateString();
         if (activityDate < todayString) {
             const isConfirmed = confirm("⚠️ This date is in the past! Do you want to add this to your Overdue list?");
@@ -507,7 +592,7 @@ activityForm.addEventListener("submit", function (event) {
         });
         showToast("Activity added successfully!");
     }
-    localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+    saveActivities();
     redrawAll(); 
     activityForm.reset();
     if (activityDateInput) {
@@ -519,8 +604,11 @@ const clearCompletedBtn = document.getElementById("clear-completed-btn");
 if (clearCompletedBtn) {
     clearCompletedBtn.addEventListener("click", function() {
         if (!confirm("Clear all completed activities?")) return;
+        if (editingActivity && editingActivity.isCompleted) {
+            resetEditState(true);
+        }
         myActivities = myActivities.filter(act => !act.isCompleted);
-        localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+        saveActivities();
         redrawAll();
         showToast("Completed activities cleared!");
     });
@@ -528,6 +616,15 @@ if (clearCompletedBtn) {
 
 const savedData = localStorage.getItem("savedActivities");
 if (savedData) {
-    myActivities = JSON.parse(savedData);
-    redrawAll();
+    try {
+        const parsed = JSON.parse(savedData);
+        if (Array.isArray(parsed)) {
+            myActivities = parsed;
+        }
+    } catch (error) {
+        console.error("Failed to parse saved activities:", error);
+    }
 }
+redrawAll();
+setInterval(checkForNotifications, 15000);
+checkForNotifications();

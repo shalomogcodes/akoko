@@ -206,12 +206,13 @@ h2 {
 /* === SEARCH & FILTER BAR === */
 .search-filter-container {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     margin: 0 0 20px 0;
     align-items: center;
 }
-#search-input { flex: 2; margin-bottom: 0; background-color: var(--input-bg); border: 1px solid var(--input-border); color: var(--input-text); font-size: 14px; padding: 10px; border-radius: 6px; }
-#filter-priority { flex: 1; margin-bottom: 0; background-color: var(--input-bg); border: 1px solid var(--input-border); color: var(--input-text); cursor: pointer; font-size: 14px; padding: 10px; border-radius: 6px; }
+#search-input { flex: 2 1 160px; min-width: 0; margin-bottom: 0; background-color: var(--input-bg); border: 1px solid var(--input-border); color: var(--input-text); font-size: 14px; padding: 10px; border-radius: 6px; }
+#filter-priority { flex: 1 1 130px; min-width: 0; margin-bottom: 0; background-color: var(--input-bg); border: 1px solid var(--input-border); color: var(--input-text); cursor: pointer; font-size: 14px; padding: 10px; border-radius: 6px; }
 #search-input:focus, #filter-priority:focus {
     outline: none;
     border-color: var(--heading-color);
@@ -367,7 +368,7 @@ body.dark-mode .stat-box.upcoming .stat-number { color: #b388ff; }
 
 /* === MOBILE RESPONSIVE === */
 @media (max-width: 768px) {
-    .main-layout { flex-direction: column; }
+    .main-layout { flex-direction: column; gap: 30px; }
     .form-column { width: 100%; position: static; order: -1; }
     .lists-column { width: 100%; }
     .stats-container { margin-bottom: 30px; }
