@@ -69,7 +69,7 @@
                     <input type="date" id="activity-date" required>
 
                     <label for="activity-time">Time:</label>
-                    <input type="time" id="activity-time">
+                    <input type="time" id="activity-time" required>
 
                     <label for="activity-description">Description:</label>
                     <textarea id="activity-description"></textarea>
@@ -83,7 +83,8 @@
                     </select>
 
                     <label for="priority">Priority:</label>
-                    <select id="priority">
+                    <select id="priority" required>
+                        <option value="" disabled selected>Select priority</option>
                         <option value="Low">Low</option>
                         <option value="Medium">Medium</option>
                         <option value="High">High</option>

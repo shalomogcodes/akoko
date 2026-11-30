@@ -731,10 +731,16 @@ activityForm.addEventListener("submit", function (event) {
         return;
     }
 
-    const activityDate = document.getElementById("activity-date").value || getTodayDateString();
+    const activityDateInputVal = document.getElementById("activity-date").value;
     const time24Hour = document.getElementById("activity-time").value;
-    const activityTime = convertTo12Hour(time24Hour); 
     const activityPriority = document.getElementById("priority").value;
+    if (!activityDateInputVal || !time24Hour || !activityPriority) {
+        showToast("Please fill in Activity, Date, Time, and Priority!");
+        return;
+    }
+
+    const activityDate = activityDateInputVal;
+    const activityTime = convertTo12Hour(time24Hour); 
     const activityDescription = document.getElementById("activity-description").value;
     const activityRepeat = document.getElementById("repeat").value;
 
