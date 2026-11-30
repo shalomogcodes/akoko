@@ -201,6 +201,38 @@ function playNotificationSound() {
     } catch (error) { console.log("Sound play prevented:", error); }
 }
 
+let swRegistration = null;
+
+if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
+    navigator.serviceWorker.register("sw.js").then(function(reg) {
+        swRegistration = reg;
+    }).catch(function(error) {
+        console.log("Service Worker registration skipped:", error);
+    });
+}
+
+function showWindowNotificationFallback(title, options) {
+    try {
+        const notification = new Notification(title, options);
+        notification.onclick = function() {
+            window.focus();
+            notification.close();
+        };
+    } catch (error) {
+        try {
+            const fallback = new Notification(title, {
+                body: options.body
+            });
+            fallback.onclick = function() {
+                window.focus();
+                fallback.close();
+            };
+        } catch (fallbackError) {
+            console.log("Notification failed:", fallbackError);
+        }
+    }
+}
+
 function showDesktopNotification(title, body, tag) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
 
@@ -214,24 +246,12 @@ function showDesktopNotification(title, body, tag) {
         options.renotify = true;
     }
 
-    try {
-        const notification = new Notification(title, options);
-        notification.onclick = function() {
-            window.focus();
-            notification.close();
-        };
-    } catch (error) {
-        try {
-            const fallback = new Notification(title, {
-                body: body || "It's time for this activity!"
-            });
-            fallback.onclick = function() {
-                window.focus();
-                fallback.close();
-            };
-        } catch (fallbackError) {
-            console.log("Notification failed:", fallbackError);
-        }
+    if (swRegistration && swRegistration.active) {
+        swRegistration.showNotification(title, options).catch(function() {
+            showWindowNotificationFallback(title, options);
+        });
+    } else {
+        showWindowNotificationFallback(title, options);
     }
 }
 
@@ -245,6 +265,24 @@ function openModal(activity) {
     currentDueActivity = activity;
     document.getElementById("modal-title").textContent = "⏰ Time for: " + activity.name;
     document.getElementById("modal-desc").textContent = activity.description || "No description provided.";
+
+    const hintEl = document.getElementById("modal-notify-hint");
+    if (hintEl) {
+        if (window.location.protocol === "file:") {
+            hintEl.textContent = "Windows pop-ups are blocked on file:// pages. Open via http://localhost or HTTPS.";
+            hintEl.classList.remove("hidden");
+        } else if ("Notification" in window && Notification.permission === "denied") {
+            hintEl.textContent = "Windows pop-ups are blocked. Allow Notifications in your browser site settings & Windows Settings.";
+            hintEl.classList.remove("hidden");
+        } else if ("Notification" in window && Notification.permission !== "granted") {
+            hintEl.textContent = "Tip: Click '🔔 Enable Pop-ups' at the top to also get Windows pop-out banners.";
+            hintEl.classList.remove("hidden");
+        } else {
+            hintEl.textContent = "";
+            hintEl.classList.add("hidden");
+        }
+    }
+
     document.getElementById("snooze-modal").classList.remove("hidden");
 }
 
@@ -673,10 +711,6 @@ activityForm.addEventListener("submit", function (event) {
     const activityDescription = document.getElementById("activity-description").value;
     const activityRepeat = document.getElementById("repeat").value;
 
-    if (time24Hour) {
-        requestNotificationPermission();
-    }
-
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
     if (editingIndex !== -1) {
         const originalActivity = myActivities[editingIndex];
@@ -708,7 +742,10 @@ activityForm.addEventListener("submit", function (event) {
         showToast("Activity added successfully!");
     }
     saveActivities();
-    redrawAll(); 
+    redrawAll();
+    if (time24Hour) {
+        requestNotificationPermission().then(checkForNotifications);
+    }
     activityForm.reset();
     if (activityDateInput) {
         activityDateInput.value = getTodayDateString();
