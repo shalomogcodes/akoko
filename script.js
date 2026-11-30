@@ -293,28 +293,22 @@ function closeConfirmModal() {
 
 function openConfirmModal(options) {
     const confirmModal = document.getElementById("confirm-modal");
-    const modalContent = document.getElementById("confirm-modal-content");
     const titleEl = document.getElementById("confirm-title");
     const msgEl = document.getElementById("confirm-message");
     const okBtn = document.getElementById("confirm-ok-btn");
 
-    if (!confirmModal || !modalContent || !titleEl || !msgEl || !okBtn) return;
+    if (!confirmModal || !titleEl || !msgEl || !okBtn) return;
 
     titleEl.textContent = options.title;
     msgEl.textContent = options.message;
     okBtn.textContent = options.confirmText || "Confirm";
 
-    modalContent.classList.remove("warning-delete", "warning-done", "warning-warn");
     okBtn.classList.remove("delete", "done", "warn");
-
     if (options.variant === "delete") {
-        modalContent.classList.add("warning-delete");
         okBtn.classList.add("delete");
     } else if (options.variant === "done") {
-        modalContent.classList.add("warning-done");
         okBtn.classList.add("done");
     } else {
-        modalContent.classList.add("warning-warn");
         okBtn.classList.add("warn");
     }
 
@@ -353,8 +347,8 @@ document.addEventListener("keydown", function(event) {
 
 function confirmDeleteActivity(activity) {
     openConfirmModal({
-        title: "⚠️ Delete Activity?",
-        message: `Are you sure you want to delete "${activity.name}"? This cannot be undone.`,
+        title: "⚠️ Delete Task?",
+        message: `Are you sure you want to delete "${activity.name}"? This action cannot be undone.`,
         confirmText: "Delete",
         variant: "delete",
         onConfirm: function() {
@@ -373,12 +367,12 @@ function confirmDeleteActivity(activity) {
 function confirmDoneActivity(activity, onConfirmed) {
     const repeat = activity.repeat || "None";
     const repeatNote = repeat !== "None"
-        ? ` Next ${repeat.toLowerCase()} occurrence will be scheduled.`
+        ? ` Next ${repeat.toLowerCase()} occurrence will be scheduled automatically.`
         : "";
     openConfirmModal({
-        title: "⚠️ Mark Activity as Done?",
-        message: `Are you sure you are done with "${activity.name}"?${repeatNote}`,
-        confirmText: "Yes, Mark Done",
+        title: "⚠️ Complete Task?",
+        message: `Are you sure you want to mark "${activity.name}" as done?${repeatNote}`,
+        confirmText: "Mark as Done",
         variant: "done",
         onConfirm: function() {
             completeActivity(activity);
@@ -803,21 +797,13 @@ activityForm.addEventListener("submit", function (event) {
 const clearCompletedBtn = document.getElementById("clear-completed-btn");
 if (clearCompletedBtn) {
     clearCompletedBtn.addEventListener("click", function() {
-        openConfirmModal({
-            title: "⚠️ Clear Completed Activities?",
-            message: "Are you sure you want to remove all completed activities? This cannot be undone.",
-            confirmText: "Clear All",
-            variant: "delete",
-            onConfirm: function() {
-                if (editingActivity && editingActivity.isCompleted) {
-                    resetEditState(true);
-                }
-                myActivities = myActivities.filter(act => !act.isCompleted);
-                saveActivities();
-                redrawAll();
-                showToast("Completed activities cleared!");
-            }
-        });
+        if (editingActivity && editingActivity.isCompleted) {
+            resetEditState(true);
+        }
+        myActivities = myActivities.filter(act => !act.isCompleted);
+        saveActivities();
+        redrawAll();
+        showToast("Completed activities cleared!");
     });
 }
 
