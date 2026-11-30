@@ -138,14 +138,14 @@
             </div>
         </div>
 
-        <!-- Warning Confirmation Modal (same style as snooze modal) -->
-        <div id="warning-modal" class="modal-overlay hidden">
-            <div class="modal-content">
-                <h3 id="warning-title">⚠️ Are you sure?</h3>
-                <p id="warning-message">Please confirm this action.</p>
+        <!-- Warning Confirmation Modal -->
+        <div id="confirm-modal" class="modal-overlay confirm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+            <div id="confirm-modal-content" class="modal-content confirm-modal-content">
+                <h3 id="confirm-title">⚠️ Confirm Action</h3>
+                <p id="confirm-message">Please confirm this action.</p>
                 <div class="modal-buttons">
-                    <button id="warning-cancel-btn" class="snooze-btn" type="button">Cancel</button>
-                    <button id="warning-ok-btn" class="done-btn-modal" type="button">Confirm</button>
+                    <button id="confirm-cancel-btn" class="cancel-btn-modal" type="button">Cancel</button>
+                    <button id="confirm-ok-btn" class="confirm-btn-modal" type="button">Confirm</button>
                 </div>
             </div>
         </div>
