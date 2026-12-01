@@ -13,9 +13,6 @@ const activityInput = document.getElementById("activity");
 const activityDateInput = document.getElementById("activity-date");
 const activityForm = document.getElementById("activity-form");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
-const editModeBanner = document.getElementById("edit-mode-banner");
-const editModeText = document.getElementById("edit-mode-text");
-const topCancelEditBtn = document.getElementById("top-cancel-edit-btn");
 const subtaskInput = document.getElementById("subtask-input");
 const addSubtaskBtn = document.getElementById("add-subtask-btn");
 const formSubtasksList = document.getElementById("form-subtasks-list");
@@ -112,9 +109,6 @@ function resetEditState(clearForm = false) {
     if (cancelEditBtn) {
         cancelEditBtn.classList.add("hidden");
     }
-    if (editModeBanner) {
-        editModeBanner.classList.add("hidden");
-    }
     if (activityForm) {
         const submitBtn = activityForm.querySelector("button[type='submit']");
         if (submitBtn) {
@@ -138,9 +132,6 @@ function cancelEditSession() {
 
 if (cancelEditBtn) {
     cancelEditBtn.addEventListener("click", cancelEditSession);
-}
-if (topCancelEditBtn) {
-    topCancelEditBtn.addEventListener("click", cancelEditSession);
 }
 document.addEventListener("keydown", function(event) {
     if (event.key !== "Escape" || !editingActivity) return;
@@ -1334,10 +1325,6 @@ function populateFormForEdit(activity, isOverdue = false) {
     editingActivity = activity;
     if (cancelEditBtn) {
         cancelEditBtn.classList.remove("hidden");
-    }
-    if (editModeBanner && editModeText) {
-        editModeText.textContent = (isOverdue ? "📅 Rescheduling: " : "✏️ Editing: ") + activity.name;
-        editModeBanner.classList.remove("hidden");
     }
     const submitBtn = activityForm.querySelector("button[type='submit']");
     submitBtn.textContent = isOverdue ? "Reschedule Activity" : "Update Activity";

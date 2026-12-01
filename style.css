@@ -260,46 +260,6 @@ form button[type="submit"]:hover {
     background-color: #cfd8dc;
     transform: translateY(-2px);
 }
-.edit-mode-banner {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    background-color: #fff3cd;
-    color: #5c4300;
-    border: 1px solid #fdcb6e;
-    border-radius: 8px;
-    padding: 8px 10px;
-    margin-bottom: 14px;
-    font-size: 12px;
-    font-weight: 700;
-}
-body.dark-mode .edit-mode-banner {
-    background-color: rgba(253, 203, 110, 0.16);
-    color: #fdcb6e;
-    border-color: rgba(253, 203, 110, 0.45);
-}
-.edit-mode-banner span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.top-cancel-edit-btn {
-    width: auto;
-    margin-top: 0;
-    padding: 4px 10px;
-    border: none;
-    border-radius: 6px;
-    background-color: #ff4d4d;
-    color: white;
-    font-size: 11px;
-    font-weight: 700;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-.top-cancel-edit-btn:hover {
-    background-color: #e60000;
-}
 
 /* === PROGRESS & STREAK BAR === */
 .progress-streak-card {
