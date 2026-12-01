@@ -56,7 +56,18 @@
             </div>
         </div>
 
-        <!-- Main Layout: Form on Left, Lists on Right -->
+        <!-- Daily Progress Bar & Completion Streak -->
+        <div class="progress-streak-card">
+            <div class="progress-header">
+                <span id="daily-progress-text">Today's Progress: 0 / 0 tasks completed (0%)</span>
+                <span id="streak-badge" class="streak-badge">🔥 0 day streak</span>
+            </div>
+            <div class="progress-track">
+                <div id="daily-progress-fill" class="progress-fill" style="width: 0%;"></div>
+            </div>
+        </div>
+
+        <!-- Main Layout: Form on Left, Lists/Calendar on Right -->
         <div class="main-layout">
             
             <!-- LEFT: Sticky Form -->
@@ -65,7 +76,13 @@
                     <label for="activity">Activity:</label>
                     <input type="text" id="activity" required>
 
-                    <label for="activity-date">Date:</label>
+                    <div class="label-with-shortcuts">
+                        <label for="activity-date">Date:</label>
+                        <div class="quick-date-btns">
+                            <button type="button" id="quick-today-btn" class="quick-date-btn">Today</button>
+                            <button type="button" id="quick-tomorrow-btn" class="quick-date-btn">Tomorrow</button>
+                        </div>
+                    </div>
                     <input type="date" id="activity-date" required>
 
                     <label for="activity-time">Time:</label>
@@ -74,12 +91,29 @@
                     <label for="activity-description">Description:</label>
                     <textarea id="activity-description"></textarea>
 
+                    <label for="category">Category:</label>
+                    <select id="category">
+                        <option value="Personal">Personal</option>
+                        <option value="Work">Work</option>
+                        <option value="School">School</option>
+                        <option value="Health">Health</option>
+                        <option value="Other">Other</option>
+                    </select>
+
                     <label for="repeat">Repeat:</label>
                     <select id="repeat">
                         <option value="None">None</option>
                         <option value="Daily">Daily</option>
                         <option value="Weekly">Weekly</option>
                         <option value="Monthly">Monthly</option>
+                    </select>
+
+                    <label for="reminder-offset">Reminder:</label>
+                    <select id="reminder-offset">
+                        <option value="0">At activity time</option>
+                        <option value="10">10 min before</option>
+                        <option value="30">30 min before</option>
+                        <option value="60">1 hour before</option>
                     </select>
 
                     <label for="priority">Priority:</label>
@@ -90,37 +124,116 @@
                         <option value="High">High</option>
                     </select>
 
+                    <label for="subtask-input">Subtasks (optional):</label>
+                    <div class="subtask-builder">
+                        <input type="text" id="subtask-input" placeholder="Add a step...">
+                        <button type="button" id="add-subtask-btn" class="add-subtask-btn">+ Add</button>
+                    </div>
+                    <ul id="form-subtasks-list" class="form-subtasks-list"></ul>
+
                     <button type="submit">Add Activity</button>
                     <button type="button" id="cancel-edit-btn" class="cancel-edit-btn hidden">Cancel Edit</button>
                 </form>
             </div>
 
-            <!-- RIGHT: Filter & Lists -->
+            <!-- RIGHT: Toolbar, Filter & Lists / Calendar -->
             <div class="lists-column">
+
+                <!-- Focus / Pomodoro Timer Widget -->
+                <div id="focus-widget" class="focus-widget hidden">
+                    <div class="focus-info">
+                        <span class="focus-label">⏱️ Focus Session</span>
+                        <strong id="focus-task-name">Activity</strong>
+                    </div>
+                    <div id="focus-timer-display" class="focus-timer-display">25:00</div>
+                    <div class="focus-controls">
+                        <button type="button" id="focus-toggle-btn" class="focus-btn primary">Pause</button>
+                        <button type="button" id="focus-add-btn" class="focus-btn">+5m</button>
+                        <button type="button" id="focus-reset-btn" class="focus-btn">Reset</button>
+                        <button type="button" id="focus-done-btn" class="focus-btn success">Done</button>
+                        <button type="button" id="focus-close-btn" class="focus-btn danger">Close</button>
+                    </div>
+                </div>
+
+                <!-- Utility Toolbar: View Switch, Alarm Tone + Test, Export/Backup/Import -->
+                <div class="utility-toolbar">
+                    <div class="view-toggle-group" role="tablist" aria-label="View mode">
+                        <button type="button" id="view-list-btn" class="view-toggle-btn active">📋 List</button>
+                        <button type="button" id="view-calendar-btn" class="view-toggle-btn">📅 Calendar</button>
+                    </div>
+
+                    <div class="alarm-controls-group">
+                        <select id="alarm-tone" aria-label="Alarm sound tone" title="Alarm sound">
+                            <option value="classic">🔔 Classic Ring</option>
+                            <option value="chime">🎵 Soft Chime</option>
+                            <option value="urgent">🚨 Urgent Beep</option>
+                        </select>
+                        <button type="button" id="test-alarm-btn" class="toolbar-btn">🔊 Test Alarm</button>
+                    </div>
+
+                    <div class="data-actions-group">
+                        <button type="button" id="export-btn" class="action-btn" title="Export activities to CSV">📥 CSV</button>
+                        <button type="button" id="backup-json-btn" class="toolbar-btn" title="Download JSON backup">💾 Backup</button>
+                        <button type="button" id="import-btn" class="toolbar-btn" title="Restore from JSON or CSV">📤 Restore</button>
+                        <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
+                    </div>
+                </div>
                 
                 <div class="search-filter-container">
                     <input type="text" id="search-input" placeholder="🔍 Search activities...">
-                    <select id="filter-priority">
+                    <select id="filter-category" aria-label="Filter by category">
+                        <option value="All">All Categories</option>
+                        <option value="Personal">Personal</option>
+                        <option value="Work">Work</option>
+                        <option value="School">School</option>
+                        <option value="Health">Health</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <select id="filter-priority" aria-label="Filter by priority">
                         <option value="All">All Priorities</option>
                         <option value="High">High Priority</option>
                         <option value="Medium">Medium Priority</option>
                         <option value="Low">Low Priority</option>
                     </select>
-                    <button id="export-btn" class="action-btn">📥 Export</button>
+                    <select id="sort-by" aria-label="Sort activities">
+                        <option value="time">Sort: Time</option>
+                        <option value="priority">Sort: Priority</option>
+                        <option value="name">Sort: Name (A-Z)</option>
+                    </select>
                 </div>
 
-                <h2 id="overdue">Overdue Activities</h2>
-                <ul id="overdue-list"></ul>
+                <!-- List View Container -->
+                <div id="list-view-container">
+                    <h2 id="overdue">Overdue Activities</h2>
+                    <ul id="overdue-list"></ul>
 
-                <h2 id="today">Today's Activities</h2>
-                <ul id="today-list"></ul>
+                    <h2 id="today">Today's Activities</h2>
+                    <ul id="today-list"></ul>
 
-                <h2 id="upcoming">Upcoming Activities</h2>
-                <ul id="upcoming-list"></ul>
+                    <h2 id="upcoming">Upcoming Activities</h2>
+                    <ul id="upcoming-list"></ul>
 
-                <h2 id="completed">Completed Activities</h2>
-                <button id="clear-completed-btn" class="clear-btn">Clear Completed</button>
-                <ul id="completed-list"></ul>
+                    <h2 id="completed">Completed Activities</h2>
+                    <button id="clear-completed-btn" class="clear-btn">Clear Completed</button>
+                    <ul id="completed-list"></ul>
+                </div>
+
+                <!-- Calendar / Weekly View Container -->
+                <div id="calendar-view-container" class="hidden">
+                    <div class="calendar-header-bar">
+                        <div class="calendar-nav">
+                            <button type="button" id="cal-prev-btn" class="toolbar-btn">◀</button>
+                            <button type="button" id="cal-today-btn" class="toolbar-btn">Today</button>
+                            <button type="button" id="cal-next-btn" class="toolbar-btn">▶</button>
+                        </div>
+                        <h3 id="cal-range-title" class="cal-range-title">Week</h3>
+                        <div class="cal-mode-group">
+                            <button type="button" id="cal-week-btn" class="view-toggle-btn active">Week</button>
+                            <button type="button" id="cal-month-btn" class="view-toggle-btn">Month</button>
+                        </div>
+                    </div>
+                    <div id="calendar-grid" class="calendar-grid"></div>
+                </div>
 
             </div>
 
@@ -137,7 +250,14 @@
                     <button id="stop-alarm-btn" class="stop-alarm-btn hidden" type="button" onclick="stopAlarm()">🔕 Stop Alarm</button>
                     <button class="snooze-btn" onclick="snoozeActivity(5)">Snooze 5 min</button>
                     <button class="snooze-btn" onclick="snoozeActivity(10)">Snooze 10 min</button>
+                    <button class="snooze-btn" onclick="snoozeActivity(15)">Snooze 15 min</button>
+                    <button class="snooze-btn" onclick="snoozeActivity(30)">Snooze 30 min</button>
+                    <button class="snooze-btn" onclick="snoozeActivity(60)">Snooze 1 hr</button>
                     <button class="done-btn-modal" onclick="markActivityDone()">Mark as Done</button>
+                </div>
+                <div class="custom-snooze-row">
+                    <input type="number" id="custom-snooze-input" min="1" max="1440" placeholder="Custom min">
+                    <button type="button" id="custom-snooze-btn" class="snooze-btn">Snooze</button>
                 </div>
             </div>
         </div>
