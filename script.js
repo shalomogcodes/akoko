@@ -100,32 +100,159 @@ if ("Notification" in window && Notification.permission === "default" && window.
     }, { once: true });
 }
 
-function playNotificationSound() {
-    try {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) return;
-        const ctx = new AudioContext();
-        if (ctx.state === 'suspended') ctx.resume();
-        
-        const oscillator = ctx.createOscillator();
-        const gainNode = ctx.createGain();
-        oscillator.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(523.25, ctx.currentTime); 
-        oscillator.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); 
-        
-        gainNode.gain.setValueAtTime(0.15, ctx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+// --- NOTIFICATION & 20-SECOND ALARM FUNCTIONS ---
+const ALARM_DURATION_MS = 20000;
+let sharedAudioCtx = null;
+let alarmInterval = null;
+let alarmStopTimeout = null;
+let alarmStartTime = 0;
+let isAlarmRinging = false;
+let activeAlarmOscillators = [];
 
-        oscillator.onended = function() {
-            ctx.close().catch(function() {});
+function getAudioContext() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+            sharedAudioCtx = new AudioCtx();
+        }
+        return sharedAudioCtx;
+    } catch (error) {
+        console.log("AudioContext unavailable:", error);
+        return null;
+    }
+}
+
+function unlockAudio() {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === "suspended") {
+        ctx.resume().catch(function() {});
+    }
+}
+
+document.addEventListener("click", unlockAudio);
+document.addEventListener("keydown", unlockAudio);
+
+function updateAlarmUI(stoppedMessage) {
+    const statusEl = document.getElementById("alarm-status");
+    const stopBtn = document.getElementById("stop-alarm-btn");
+
+    if (statusEl) {
+        if (isAlarmRinging) {
+            statusEl.textContent = "🔔 Alarm ringing...";
+            statusEl.classList.add("ringing");
+            statusEl.classList.remove("hidden");
+        } else if (stoppedMessage) {
+            statusEl.textContent = stoppedMessage;
+            statusEl.classList.remove("ringing");
+            statusEl.classList.remove("hidden");
+        } else {
+            statusEl.classList.remove("ringing");
+            statusEl.classList.add("hidden");
+        }
+    }
+
+    if (stopBtn) {
+        if (isAlarmRinging) {
+            stopBtn.classList.remove("hidden");
+        } else {
+            stopBtn.classList.add("hidden");
+        }
+    }
+}
+
+function playAlarmRingCycle() {
+    if (!isAlarmRinging || Date.now() - alarmStartTime >= ALARM_DURATION_MS - 150) {
+        return;
+    }
+    try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+
+        const scheduleRingTones = function() {
+            if (!isAlarmRinging || Date.now() - alarmStartTime >= ALARM_DURATION_MS - 150) {
+                return;
+            }
+            const now = ctx.currentTime;
+            const notes = [
+                { freq: 880, offset: 0 },
+                { freq: 1046.5, offset: 0.16 },
+                { freq: 880, offset: 0.32 }
+            ];
+
+            notes.forEach(function(note) {
+                const osc = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                osc.type = "triangle";
+                osc.frequency.setValueAtTime(note.freq, now + note.offset);
+
+                gainNode.gain.setValueAtTime(0.001, now + note.offset);
+                gainNode.gain.exponentialRampToValueAtTime(0.22, now + note.offset + 0.015);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + note.offset + 0.12);
+
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+
+                activeAlarmOscillators.push(osc);
+                osc.onended = function() {
+                    const idx = activeAlarmOscillators.indexOf(osc);
+                    if (idx !== -1) activeAlarmOscillators.splice(idx, 1);
+                    try { gainNode.disconnect(); } catch (e) {}
+                };
+
+                osc.start(now + note.offset);
+                osc.stop(now + note.offset + 0.13);
+            });
         };
-        
-        oscillator.start();
-        oscillator.stop(ctx.currentTime + 0.5);
-    } catch (error) { console.log("Sound play prevented:", error); }
+
+        if (ctx.state === "suspended") {
+            ctx.resume().then(scheduleRingTones).catch(function() {});
+        } else {
+            scheduleRingTones();
+        }
+    } catch (error) {
+        console.log("Sound play prevented:", error);
+    }
+}
+
+function stopAlarm(autoStopped = false) {
+    if (alarmInterval) {
+        clearInterval(alarmInterval);
+        alarmInterval = null;
+    }
+    if (alarmStopTimeout) {
+        clearTimeout(alarmStopTimeout);
+        alarmStopTimeout = null;
+    }
+
+    const wasRinging = isAlarmRinging;
+    isAlarmRinging = false;
+
+    activeAlarmOscillators.slice().forEach(function(osc) {
+        try {
+            osc.stop();
+            osc.disconnect();
+        } catch (e) {}
+    });
+    activeAlarmOscillators = [];
+
+    if (wasRinging) {
+        updateAlarmUI(autoStopped ? "🔕 Alarm stopped after 20 seconds." : "🔕 Alarm stopped.");
+    } else {
+        updateAlarmUI("");
+    }
+}
+
+function startAlarm() {
+    stopAlarm(false);
+    isAlarmRinging = true;
+    alarmStartTime = Date.now();
+    updateAlarmUI();
+    playAlarmRingCycle();
+    alarmInterval = setInterval(playAlarmRingCycle, 1000);
+    alarmStopTimeout = setTimeout(function() {
+        stopAlarm(true);
+    }, ALARM_DURATION_MS);
 }
 
 let swRegistration = null;
@@ -185,13 +312,14 @@ function showDesktopNotification(title, body, tag) {
 function sendNotification(title, body, activity) {
     const tag = activity ? `akoko-${activity.date}-${activity.time}-${activity.name}` : undefined;
     showDesktopNotification("⏰ Reminder: " + title, body, tag);
-    playNotificationSound();
+    startAlarm();
 }
 
 function openModal(activity) {
     currentDueActivity = activity;
     document.getElementById("modal-title").textContent = "⏰ Time for: " + activity.name;
     document.getElementById("modal-desc").textContent = activity.description || "No description provided.";
+    updateAlarmUI("");
 
     const hintEl = document.getElementById("modal-notify-hint");
     if (hintEl) {
@@ -224,6 +352,7 @@ function showNextModal() {
 }
 
 function closeModal() {
+    stopAlarm(false);
     document.getElementById("snooze-modal").classList.add("hidden");
     currentDueActivity = null;
     showNextModal();
@@ -378,6 +507,7 @@ function confirmDoneActivity(activity, onConfirmed) {
 }
 
 function markActivityDone() {
+    stopAlarm(false);
     if (currentDueActivity) {
         const activity = currentDueActivity;
         confirmDoneActivity(activity, closeModal);
