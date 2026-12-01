@@ -10,34 +10,107 @@
 
 <body>
 
+    <!-- Mobile Sidebar Trigger -->
+    <button id="mobile-sidebar-btn" class="mobile-sidebar-btn" type="button" aria-label="Open menu">☰</button>
+
+    <!-- Left Floating Collapsible Sidebar (adapted to app UI) -->
+    <div id="side-panel-backdrop" class="side-panel-backdrop"></div>
+    <aside id="side-panel" class="side-panel" aria-label="Navigation and Tools">
+        <div class="sidebar-top">
+            <div class="sidebar-brand">
+                <span class="brand-orb" aria-hidden="true"></span>
+                <span class="brand-text">akoko-daily</span>
+            </div>
+            <button type="button" id="sidebar-toggle-btn" class="sidebar-toggle-btn" aria-label="Toggle sidebar" title="Expand / Collapse sidebar">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m9 18 6-6-6-6"/>
+                </svg>
+            </button>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Activity Sections">
+            <a href="#overdue" class="sidebar-link" data-section="overdue" title="Overdue">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+                <span class="sidebar-label">Overdue</span>
+            </a>
+            <a href="#today" class="sidebar-link active" data-section="today" title="Today">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+                <span class="sidebar-label">Today</span>
+            </a>
+            <a href="#upcoming" class="sidebar-link" data-section="upcoming" title="Upcoming">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+                <span class="sidebar-label">Upcoming</span>
+            </a>
+            <a href="#completed" class="sidebar-link" data-section="completed" title="Completed">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+                <span class="sidebar-label">Completed</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-divider"></div>
+
+        <!-- Collapsed Quick Icons (expand sidebar on click) -->
+        <div class="sidebar-rail-tools">
+            <button type="button" class="sidebar-rail-btn" data-expand-focus="alarm-tone" title="Alarm &amp; Sound">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                </svg>
+            </button>
+            <button type="button" class="sidebar-rail-btn" data-expand-focus="export-btn" title="Data &amp; Backup">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Expanded Controls -->
+        <div class="sidebar-expanded-tools">
+            <div class="sidebar-card">
+                <div class="sidebar-card-title">Alarm &amp; Sound</div>
+                <select id="alarm-tone" aria-label="Alarm sound tone" title="Alarm sound">
+                    <option value="classic">🔔 Classic Ring</option>
+                    <option value="chime">🎵 Soft Chime</option>
+                    <option value="urgent">🚨 Urgent Beep</option>
+                </select>
+                <button type="button" id="test-alarm-btn" class="sidebar-action-btn accent">🔊 Test Alarm</button>
+            </div>
+
+            <div class="sidebar-data-group">
+                <div class="sidebar-group-title">Data &amp; Backup</div>
+                <button type="button" id="export-btn" class="sidebar-menu-btn">
+                    <span>📥</span><span>Export CSV</span>
+                </button>
+                <button type="button" id="backup-json-btn" class="sidebar-menu-btn">
+                    <span>💾</span><span>Backup (JSON)</span>
+                </button>
+                <button type="button" id="import-btn" class="sidebar-menu-btn">
+                    <span>📤</span><span>Restore Backup</span>
+                </button>
+                <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
+            </div>
+        </div>
+
+        <!-- Bottom Theme Toggle Footer -->
+        <div class="sidebar-footer">
+            <button type="button" id="panel-theme-toggle" class="sidebar-theme-btn" title="Toggle Dark / Light Mode">
+                <span id="panel-theme-icon" class="theme-pill-icon">🌙</span>
+                <span id="panel-theme-label" class="sidebar-label">Dark Mode</span>
+            </button>
+        </div>
+    </aside>
+
     <div class="app-container">
         
         <h1>My Personal Scheduler</h1>
         <p id="intro">Daily Moves: Mapped and Planned.</p>
-
-        <nav class="nav-links">
-            <a href="#overdue">Overdue</a>
-            <a href="#today">Today</a>
-            <a href="#upcoming">Upcoming</a>
-            <a href="#completed">Completed</a>
-            <button id="theme-toggle" class="theme-toggle-btn" aria-label="Toggle dark mode" title="Toggle dark mode">
-                <!-- Moon Icon (shown in light mode) -->
-                <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-                </svg>
-                <!-- Sun Icon (shown in dark mode) -->
-                <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="4"/>
-                    <path d="M12 2v2"/><path d="M12 20v2"/>
-                    <path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>
-                    <path d="M2 12h2"/><path d="M20 12h2"/>
-                    <path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
-                </svg>
-            </button>
-            <button id="side-panel-open-btn" class="panel-trigger-btn" type="button" aria-label="Open settings and tools panel" title="Settings &amp; Tools">
-                ⚙️ Tools
-            </button>
-        </nav>
 
         <!-- Centered Statistics Dashboard -->
         <div class="stats-container">
@@ -211,41 +284,6 @@
         </div>
 
     </div> <!-- End App Container -->
-
-    <!-- Slide-Over Side Panel -->
-    <div id="side-panel-backdrop" class="side-panel-backdrop"></div>
-    <aside id="side-panel" class="side-panel" aria-hidden="true" aria-label="Settings and Tools">
-        <div class="side-panel-header">
-            <h3>⚙️ Settings &amp; Tools</h3>
-            <button type="button" id="side-panel-close-btn" class="side-panel-close-btn" aria-label="Close side panel">✕</button>
-        </div>
-
-        <div class="side-panel-body">
-            <div class="side-panel-section">
-                <h4>Appearance</h4>
-                <button type="button" id="panel-theme-toggle" class="panel-btn">🌙 Switch to Dark Mode</button>
-            </div>
-
-            <div class="side-panel-section">
-                <h4>Alarm &amp; Sound</h4>
-                <label for="alarm-tone">Alarm Tone:</label>
-                <select id="alarm-tone" aria-label="Alarm sound tone" title="Alarm sound">
-                    <option value="classic">🔔 Classic Ring</option>
-                    <option value="chime">🎵 Soft Chime</option>
-                    <option value="urgent">🚨 Urgent Beep</option>
-                </select>
-                <button type="button" id="test-alarm-btn" class="panel-btn">🔊 Test Alarm</button>
-            </div>
-
-            <div class="side-panel-section">
-                <h4>Data &amp; Backup</h4>
-                <button type="button" id="export-btn" class="panel-btn primary">📥 Export CSV</button>
-                <button type="button" id="backup-json-btn" class="panel-btn">💾 Backup (JSON)</button>
-                <button type="button" id="import-btn" class="panel-btn">📤 Restore (JSON / CSV)</button>
-                <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
-            </div>
-        </div>
-    </aside>
 
     <div id="toast-message" class="toast">Activity Added!</div>
     <script src="script.js"></script>

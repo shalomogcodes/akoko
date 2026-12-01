@@ -147,42 +147,66 @@ document.addEventListener("keydown", function(event) {
     }
 });
 
-// --- SLIDE-OVER SIDE PANEL LOGIC ---
+// --- FLOATING COLLAPSIBLE SIDEBAR LOGIC ---
 const sidePanel = document.getElementById("side-panel");
 const sidePanelBackdrop = document.getElementById("side-panel-backdrop");
-const sidePanelOpenBtn = document.getElementById("side-panel-open-btn");
-const sidePanelCloseBtn = document.getElementById("side-panel-close-btn");
+const sidebarToggleBtn = document.getElementById("sidebar-toggle-btn");
+const mobileSidebarBtn = document.getElementById("mobile-sidebar-btn");
+const sidebarLinks = document.querySelectorAll(".sidebar-link");
+const sidebarRailBtns = document.querySelectorAll(".sidebar-rail-btn");
 
-function openSidePanel() {
-    if (sidePanel) {
-        sidePanel.classList.add("open");
-        sidePanel.setAttribute("aria-hidden", "false");
-    }
+function openSidePanel(focusTargetId) {
+    if (sidePanel) sidePanel.classList.add("open");
     if (sidePanelBackdrop) sidePanelBackdrop.classList.add("open");
+    if (focusTargetId) {
+        const el = document.getElementById(focusTargetId);
+        if (el) setTimeout(() => el.focus(), 120);
+    }
 }
 
 function closeSidePanel() {
-    if (sidePanel) {
-        sidePanel.classList.remove("open");
-        sidePanel.setAttribute("aria-hidden", "true");
-    }
+    if (sidePanel) sidePanel.classList.remove("open");
     if (sidePanelBackdrop) sidePanelBackdrop.classList.remove("open");
 }
 
-if (sidePanelOpenBtn) sidePanelOpenBtn.addEventListener("click", openSidePanel);
-if (sidePanelCloseBtn) sidePanelCloseBtn.addEventListener("click", closeSidePanel);
+function toggleSidePanel() {
+    if (sidePanel && sidePanel.classList.contains("open")) {
+        closeSidePanel();
+    } else {
+        openSidePanel();
+    }
+}
+
+if (sidebarToggleBtn) sidebarToggleBtn.addEventListener("click", toggleSidePanel);
+if (mobileSidebarBtn) mobileSidebarBtn.addEventListener("click", toggleSidePanel);
 if (sidePanelBackdrop) sidePanelBackdrop.addEventListener("click", closeSidePanel);
 
+sidebarRailBtns.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+        openSidePanel(btn.getAttribute("data-expand-focus"));
+    });
+});
+
+sidebarLinks.forEach(function(link) {
+    link.addEventListener("click", function() {
+        sidebarLinks.forEach(l => l.classList.remove("active"));
+        link.classList.add("active");
+        if (window.innerWidth <= 820) {
+            closeSidePanel();
+        }
+    });
+});
+
 // --- DARK MODE TOGGLE LOGIC ---
-const themeToggleBtn = document.getElementById("theme-toggle");
 const panelThemeToggleBtn = document.getElementById("panel-theme-toggle");
+const panelThemeIcon = document.getElementById("panel-theme-icon");
+const panelThemeLabel = document.getElementById("panel-theme-label");
 const body = document.body;
 
 function syncThemeUI() {
     const isDark = body.classList.contains("dark-mode");
-    if (panelThemeToggleBtn) {
-        panelThemeToggleBtn.textContent = isDark ? "☀️ Switch to Light Mode" : "🌙 Switch to Dark Mode";
-    }
+    if (panelThemeIcon) panelThemeIcon.textContent = isDark ? "☀️" : "🌙";
+    if (panelThemeLabel) panelThemeLabel.textContent = isDark ? "Light Mode" : "Dark Mode";
 }
 
 function toggleTheme() {
@@ -196,7 +220,6 @@ if (localStorage.getItem("theme") === "dark") {
 }
 syncThemeUI();
 
-if (themeToggleBtn) themeToggleBtn.addEventListener("click", toggleTheme);
 if (panelThemeToggleBtn) panelThemeToggleBtn.addEventListener("click", toggleTheme);
 
 function showToast(message) {
