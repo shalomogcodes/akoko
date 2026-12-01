@@ -10,10 +10,6 @@
 
 <body>
 
-    <button id="favicon-panel-btn" class="favicon-panel-btn" type="button" aria-label="Open side panel" title="Open side panel">
-        <img src="favicon.ico" alt="akoko-daily">
-    </button>
-
     <!-- Left Floating Side Panel -->
     <div id="side-panel-backdrop" class="side-panel-backdrop"></div>
     <aside id="side-panel" class="side-panel" aria-hidden="true" aria-label="Navigation and Tools">
@@ -94,6 +90,9 @@
     <div class="app-container">
         
         <header class="app-header">
+            <button id="favicon-panel-btn" class="favicon-panel-btn" type="button" aria-label="Open side panel" title="Open side panel">
+                <img src="favicon.ico" alt="akoko-daily">
+            </button>
             <h1>My Personal Scheduler</h1>
             <p id="intro">Daily Moves: Mapped and Planned.</p>
         </header>
@@ -263,20 +262,6 @@
         </div>
 
     </div> <!-- End App Container -->
-
-    <div id="notification-popup" class="notification-popup hidden" role="alert" aria-live="assertive">
-        <div class="notification-popup-header">
-            <div class="notification-popup-brand">
-                <img src="favicon.ico" alt="" class="notification-popup-icon">
-                <strong id="notification-popup-title">⏰ Reminder</strong>
-            </div>
-            <button type="button" id="notification-popup-close" class="notification-popup-close" aria-label="Close notification">✕</button>
-        </div>
-        <p id="notification-popup-body" class="notification-popup-body">It's time for this activity!</p>
-        <div class="notification-popup-progress">
-            <div id="notification-popup-bar" class="notification-popup-bar"></div>
-        </div>
-    </div>
 
     <div id="toast-message" class="toast">Activity Added!</div>
     <script src="script.js"></script>
