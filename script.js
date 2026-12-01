@@ -6,18 +6,6 @@ let toastTimer = null;
 let lastCheckedMinute = "";
 let draftSubtasks = [];
 
-// Calendar & view state
-let currentViewMode = "list"; // "list" | "calendar"
-let currentCalendarMode = "week"; // "week" | "month"
-let calendarAnchorDate = new Date();
-
-// Focus / Pomodoro state
-const FOCUS_DEFAULT_SECONDS = 25 * 60;
-let focusActivity = null;
-let focusSecondsLeft = FOCUS_DEFAULT_SECONDS;
-let focusInterval = null;
-let focusRunning = false;
-
 const intro = document.getElementById("intro");
 intro.textContent = "Daily Moves: Mapped and Planned.";
 
@@ -771,9 +759,6 @@ function confirmDeleteActivity(activity) {
             if (editingActivity === activity) {
                 resetEditState(true);
             }
-            if (focusActivity === activity) {
-                closeFocusWidget();
-            }
             saveActivities();
             redrawAll();
             showToast("Activity deleted.");
@@ -1104,9 +1089,6 @@ function redrawAll() {
     
     toggleClearButton();
     updateStats();
-    if (currentViewMode === "calendar") {
-        renderCalendarView();
-    }
 }
 
 if (searchInput) searchInput.addEventListener("input", redrawAll);
@@ -1114,281 +1096,7 @@ if (filterCategory) filterCategory.addEventListener("change", redrawAll);
 if (filterPriority) filterPriority.addEventListener("change", redrawAll);
 if (sortSelect) sortSelect.addEventListener("change", redrawAll);
 
-// --- VIEW SWITCH & CALENDAR / WEEKLY VIEW ---
-const listViewContainer = document.getElementById("list-view-container");
-const calendarViewContainer = document.getElementById("calendar-view-container");
-const viewListBtn = document.getElementById("view-list-btn");
-const viewCalendarBtn = document.getElementById("view-calendar-btn");
-const calWeekBtn = document.getElementById("cal-week-btn");
-const calMonthBtn = document.getElementById("cal-month-btn");
-const calPrevBtn = document.getElementById("cal-prev-btn");
-const calTodayBtn = document.getElementById("cal-today-btn");
-const calNextBtn = document.getElementById("cal-next-btn");
-
-function setViewMode(mode) {
-    currentViewMode = mode;
-    if (viewListBtn) viewListBtn.classList.toggle("active", mode === "list");
-    if (viewCalendarBtn) viewCalendarBtn.classList.toggle("active", mode === "calendar");
-    if (listViewContainer) listViewContainer.classList.toggle("hidden", mode !== "list");
-    if (calendarViewContainer) calendarViewContainer.classList.toggle("hidden", mode !== "calendar");
-    if (mode === "calendar") {
-        renderCalendarView();
-    }
-}
-
-if (viewListBtn) viewListBtn.addEventListener("click", () => setViewMode("list"));
-if (viewCalendarBtn) viewCalendarBtn.addEventListener("click", () => setViewMode("calendar"));
-document.querySelectorAll(".nav-links a").forEach(function(link) {
-    link.addEventListener("click", function() {
-        if (currentViewMode !== "list") {
-            setViewMode("list");
-        }
-    });
-});
-
-if (calWeekBtn) {
-    calWeekBtn.addEventListener("click", function() {
-        currentCalendarMode = "week";
-        calWeekBtn.classList.add("active");
-        if (calMonthBtn) calMonthBtn.classList.remove("active");
-        renderCalendarView();
-    });
-}
-if (calMonthBtn) {
-    calMonthBtn.addEventListener("click", function() {
-        currentCalendarMode = "month";
-        calMonthBtn.classList.add("active");
-        if (calWeekBtn) calWeekBtn.classList.remove("active");
-        renderCalendarView();
-    });
-}
-if (calPrevBtn) {
-    calPrevBtn.addEventListener("click", function() {
-        if (currentCalendarMode === "week") {
-            calendarAnchorDate.setDate(calendarAnchorDate.getDate() - 7);
-        } else {
-            calendarAnchorDate.setMonth(calendarAnchorDate.getMonth() - 1);
-        }
-        renderCalendarView();
-    });
-}
-if (calNextBtn) {
-    calNextBtn.addEventListener("click", function() {
-        if (currentCalendarMode === "week") {
-            calendarAnchorDate.setDate(calendarAnchorDate.getDate() + 7);
-        } else {
-            calendarAnchorDate.setMonth(calendarAnchorDate.getMonth() + 1);
-        }
-        renderCalendarView();
-    });
-}
-if (calTodayBtn) {
-    calTodayBtn.addEventListener("click", function() {
-        calendarAnchorDate = new Date();
-        renderCalendarView();
-    });
-}
-
-function renderCalendarView() {
-    const grid = document.getElementById("calendar-grid");
-    const titleEl = document.getElementById("cal-range-title");
-    if (!grid || !titleEl) return;
-
-    grid.innerHTML = "";
-    const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    dayNames.forEach(function(dayName) {
-        const hdr = document.createElement("div");
-        hdr.className = "calendar-day-header";
-        hdr.textContent = dayName;
-        grid.appendChild(hdr);
-    });
-
-    const todayStr = getTodayDateString();
-    const matchesFilter = getMatchesFilter();
-    const filteredActivities = myActivities.filter(matchesFilter);
-
-    const anchor = new Date(calendarAnchorDate.getFullYear(), calendarAnchorDate.getMonth(), calendarAnchorDate.getDate());
-    let startDate;
-    let totalDays;
-
-    if (currentCalendarMode === "week") {
-        const dayIdx = (anchor.getDay() + 6) % 7; // Monday = 0
-        startDate = new Date(anchor);
-        startDate.setDate(anchor.getDate() - dayIdx);
-        totalDays = 7;
-
-        const endDate = new Date(startDate);
-        endDate.setDate(startDate.getDate() + 6);
-        const fmtOpts = { month: "short", day: "numeric" };
-        titleEl.textContent = `${startDate.toLocaleDateString(undefined, fmtOpts)} – ${endDate.toLocaleDateString(undefined, { ...fmtOpts, year: "numeric" })}`;
-    } else {
-        const firstOfMonth = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-        const startOffset = (firstOfMonth.getDay() + 6) % 7;
-        startDate = new Date(firstOfMonth);
-        startDate.setDate(1 - startOffset);
-
-        const daysInMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
-        totalDays = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-        titleEl.textContent = firstOfMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-    }
-
-    for (let i = 0; i < totalDays; i++) {
-        const cellDate = new Date(startDate);
-        cellDate.setDate(startDate.getDate() + i);
-        const cellDateStr = formatDateString(cellDate);
-
-        const cell = document.createElement("div");
-        cell.className = "calendar-cell";
-        if (cellDateStr === todayStr) cell.classList.add("today");
-        if (currentCalendarMode === "month" && cellDate.getMonth() !== anchor.getMonth()) {
-            cell.classList.add("other-month");
-        }
-
-        const dateLabel = document.createElement("div");
-        dateLabel.className = "calendar-cell-date";
-        dateLabel.textContent = currentCalendarMode === "week"
-            ? `${dayNames[i]} ${cellDate.getDate()}`
-            : String(cellDate.getDate());
-        cell.appendChild(dateLabel);
-
-        const itemsWrap = document.createElement("div");
-        itemsWrap.className = "calendar-cell-items";
-
-        const dayActivities = filteredActivities
-            .filter(act => act.date === cellDateStr)
-            .slice()
-            .sort((a, b) => convertTo24Hour(a.time).localeCompare(convertTo24Hour(b.time)));
-
-        dayActivities.forEach(function(act) {
-            const pill = document.createElement("div");
-            pill.className = `calendar-event-pill ${(act.priority || "medium").toLowerCase()}`;
-            if (act.isCompleted) pill.classList.add("completed");
-            pill.textContent = act.time ? `${act.time} ${act.name}` : act.name;
-            pill.title = `${act.name}${act.time ? " (" + act.time + ")" : ""} — Click to edit`;
-            pill.addEventListener("click", function(event) {
-                event.stopPropagation();
-                populateFormForEdit(act, isActivityOverdue(act) && !act.isCompleted);
-            });
-            itemsWrap.appendChild(pill);
-        });
-
-        cell.addEventListener("click", function() {
-            if (activityDateInput) {
-                activityDateInput.value = cellDateStr;
-                if (activityInput) activityInput.focus();
-                showToast("Date set to " + cellDateStr);
-            }
-        });
-
-        cell.appendChild(itemsWrap);
-        grid.appendChild(cell);
-    }
-}
-
-// --- FOCUS / POMODORO TIMER ---
-const focusWidget = document.getElementById("focus-widget");
-const focusTaskNameEl = document.getElementById("focus-task-name");
-const focusTimerDisplay = document.getElementById("focus-timer-display");
-const focusToggleBtn = document.getElementById("focus-toggle-btn");
-const focusAddBtn = document.getElementById("focus-add-btn");
-const focusResetBtn = document.getElementById("focus-reset-btn");
-const focusDoneBtn = document.getElementById("focus-done-btn");
-const focusCloseBtn = document.getElementById("focus-close-btn");
-
-function formatFocusTime(totalSeconds) {
-    const mins = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
-    const secs = (totalSeconds % 60).toString().padStart(2, "0");
-    return `${mins}:${secs}`;
-}
-
-function updateFocusDisplay() {
-    if (focusTimerDisplay) {
-        focusTimerDisplay.textContent = formatFocusTime(focusSecondsLeft);
-    }
-    if (focusToggleBtn) {
-        focusToggleBtn.textContent = focusRunning ? "Pause" : "Resume";
-    }
-}
-
-function pauseFocusTimer() {
-    if (focusInterval) {
-        clearInterval(focusInterval);
-        focusInterval = null;
-    }
-    focusRunning = false;
-    updateFocusDisplay();
-}
-
-function runFocusInterval() {
-    if (focusInterval) clearInterval(focusInterval);
-    focusRunning = true;
-    updateFocusDisplay();
-    focusInterval = setInterval(function() {
-        if (focusSecondsLeft > 0) {
-            focusSecondsLeft--;
-            updateFocusDisplay();
-        }
-        if (focusSecondsLeft <= 0) {
-            pauseFocusTimer();
-            const taskName = focusActivity ? focusActivity.name : "your task";
-            showDesktopNotification("🎉 Focus Session Complete!", `Great work on: ${taskName}`, "akoko-focus-complete");
-            startAlarm(true);
-            showToast("🎉 Focus session finished for " + taskName + "!");
-        }
-    }, 1000);
-}
-
-function startFocusSession(activity) {
-    focusActivity = activity;
-    focusSecondsLeft = FOCUS_DEFAULT_SECONDS;
-    if (focusTaskNameEl) focusTaskNameEl.textContent = activity.name;
-    if (focusWidget) focusWidget.classList.remove("hidden");
-    unlockAudio();
-    runFocusInterval();
-    if (focusWidget) focusWidget.scrollIntoView({ behavior: "smooth", block: "nearest" });
-}
-
-function closeFocusWidget() {
-    pauseFocusTimer();
-    focusActivity = null;
-    if (focusWidget) focusWidget.classList.add("hidden");
-}
-
-if (focusToggleBtn) {
-    focusToggleBtn.addEventListener("click", function() {
-        if (focusRunning) {
-            pauseFocusTimer();
-        } else {
-            if (focusSecondsLeft <= 0) focusSecondsLeft = FOCUS_DEFAULT_SECONDS;
-            runFocusInterval();
-        }
-    });
-}
-if (focusAddBtn) {
-    focusAddBtn.addEventListener("click", function() {
-        focusSecondsLeft += 5 * 60;
-        updateFocusDisplay();
-    });
-}
-if (focusResetBtn) {
-    focusResetBtn.addEventListener("click", function() {
-        pauseFocusTimer();
-        focusSecondsLeft = FOCUS_DEFAULT_SECONDS;
-        updateFocusDisplay();
-    });
-}
-if (focusDoneBtn) {
-    focusDoneBtn.addEventListener("click", function() {
-        if (focusActivity) {
-            confirmDoneActivity(focusActivity, closeFocusWidget);
-        }
-    });
-}
-if (focusCloseBtn) {
-    focusCloseBtn.addEventListener("click", closeFocusWidget);
-}
-
-// --- EXPORT CSV / JSON BACKUP / IMPORT RESTORE / .ICS ---
+// --- EXPORT CSV / JSON BACKUP / IMPORT RESTORE ---
 function triggerDownload(content, filename, mimeType) {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -1579,54 +1287,6 @@ function importFromText(filename, text) {
     showToast(addedCount > 0 ? `Imported ${addedCount} activities!` : "No new activities found to import.");
 }
 
-function exportActivityToICS(activity) {
-    const startDt = getActivityDateTime(activity);
-    if (!startDt) {
-        showToast("Invalid activity date for .ics export.");
-        return;
-    }
-    const endDt = new Date(startDt.getTime() + 30 * 60000);
-    const fmtICS = (d) => {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        const hh = String(d.getHours()).padStart(2, "0");
-        const mm = String(d.getMinutes()).padStart(2, "0");
-        return `${y}${m}${day}T${hh}${mm}00`;
-    };
-    const escapeICS = (val) =>
-        String(val || "")
-            .replace(/\\/g, "\\\\")
-            .replace(/;/g, "\\;")
-            .replace(/,/g, "\\,")
-            .replace(/\r?\n/g, "\\n");
-
-    const lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//akoko-daily//Personal Scheduler//EN",
-        "BEGIN:VEVENT",
-        `UID:akoko-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@akoko-daily`,
-        `DTSTAMP:${fmtICS(new Date())}`,
-        `DTSTART:${fmtICS(startDt)}`,
-        `DTEND:${fmtICS(endDt)}`,
-        `SUMMARY:${escapeICS(activity.name)}`,
-        `CATEGORIES:${escapeICS(activity.category || "Personal")}`
-    ];
-
-    if (activity.description && activity.description.trim()) {
-        lines.push(`DESCRIPTION:${escapeICS(activity.description.trim())}`);
-    }
-    if (activity.repeat && activity.repeat !== "None") {
-        lines.push(`RRULE:FREQ=${activity.repeat.toUpperCase()}`);
-    }
-    lines.push("END:VEVENT", "END:VCALENDAR");
-
-    const safeName = activity.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "activity";
-    triggerDownload(lines.join("\r\n") + "\r\n", `${safeName}.ics`, "text/calendar;charset=utf-8;");
-    showToast("Calendar .ics file downloaded!");
-}
-
 const exportBtn = document.getElementById("export-btn");
 const backupJsonBtn = document.getElementById("backup-json-btn");
 const importBtn = document.getElementById("import-btn");
@@ -1807,25 +1467,6 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         populateFormForEdit(activity, isOverdue);
     });
     buttonContainer.appendChild(editBtn);
-
-    if (!isCompleted) {
-        const focusBtn = document.createElement("button");
-        focusBtn.textContent = "⏱️ Focus";
-        focusBtn.className = "focus-task-btn";
-        focusBtn.addEventListener("click", function() {
-            startFocusSession(activity);
-        });
-        buttonContainer.appendChild(focusBtn);
-    }
-
-    const icsBtn = document.createElement("button");
-    icsBtn.textContent = "📆 .ics";
-    icsBtn.className = "ics-btn";
-    icsBtn.title = "Download calendar event (.ics)";
-    icsBtn.addEventListener("click", function() {
-        exportActivityToICS(activity);
-    });
-    buttonContainer.appendChild(icsBtn);
 
     const deleteBtn = document.createElement("button");
     deleteBtn.textContent = "Delete";
