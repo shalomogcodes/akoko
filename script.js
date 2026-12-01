@@ -147,25 +147,26 @@ document.addEventListener("keydown", function(event) {
     }
 });
 
-// --- FLOATING COLLAPSIBLE SIDEBAR LOGIC ---
+// --- FAVICON-TRIGGERED SIDE PANEL LOGIC ---
 const sidePanel = document.getElementById("side-panel");
 const sidePanelBackdrop = document.getElementById("side-panel-backdrop");
-const sidebarToggleBtn = document.getElementById("sidebar-toggle-btn");
-const mobileSidebarBtn = document.getElementById("mobile-sidebar-btn");
+const faviconPanelBtn = document.getElementById("favicon-panel-btn");
+const sidebarCloseBtn = document.getElementById("sidebar-close-btn");
 const sidebarLinks = document.querySelectorAll(".sidebar-link");
-const sidebarRailBtns = document.querySelectorAll(".sidebar-rail-btn");
 
-function openSidePanel(focusTargetId) {
-    if (sidePanel) sidePanel.classList.add("open");
-    if (sidePanelBackdrop) sidePanelBackdrop.classList.add("open");
-    if (focusTargetId) {
-        const el = document.getElementById(focusTargetId);
-        if (el) setTimeout(() => el.focus(), 120);
+function openSidePanel() {
+    if (sidePanel) {
+        sidePanel.classList.add("open");
+        sidePanel.setAttribute("aria-hidden", "false");
     }
+    if (sidePanelBackdrop) sidePanelBackdrop.classList.add("open");
 }
 
 function closeSidePanel() {
-    if (sidePanel) sidePanel.classList.remove("open");
+    if (sidePanel) {
+        sidePanel.classList.remove("open");
+        sidePanel.setAttribute("aria-hidden", "true");
+    }
     if (sidePanelBackdrop) sidePanelBackdrop.classList.remove("open");
 }
 
@@ -177,23 +178,15 @@ function toggleSidePanel() {
     }
 }
 
-if (sidebarToggleBtn) sidebarToggleBtn.addEventListener("click", toggleSidePanel);
-if (mobileSidebarBtn) mobileSidebarBtn.addEventListener("click", toggleSidePanel);
+if (faviconPanelBtn) faviconPanelBtn.addEventListener("click", toggleSidePanel);
+if (sidebarCloseBtn) sidebarCloseBtn.addEventListener("click", closeSidePanel);
 if (sidePanelBackdrop) sidePanelBackdrop.addEventListener("click", closeSidePanel);
-
-sidebarRailBtns.forEach(function(btn) {
-    btn.addEventListener("click", function() {
-        openSidePanel(btn.getAttribute("data-expand-focus"));
-    });
-});
 
 sidebarLinks.forEach(function(link) {
     link.addEventListener("click", function() {
         sidebarLinks.forEach(l => l.classList.remove("active"));
         link.classList.add("active");
-        if (window.innerWidth <= 820) {
-            closeSidePanel();
-        }
+        closeSidePanel();
     });
 });
 
