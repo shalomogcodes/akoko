@@ -556,7 +556,49 @@ if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
     });
 }
 
-const DESKTOP_NOTIFY_AUTO_CLOSE_MS = 10000;
+const NOTIFY_AUTO_CLOSE_MS = 10000;
+let notificationPopupTimer = null;
+
+function closeNotificationPopup() {
+    const popup = document.getElementById("notification-popup");
+    const bar = document.getElementById("notification-popup-bar");
+    if (notificationPopupTimer) {
+        clearTimeout(notificationPopupTimer);
+        notificationPopupTimer = null;
+    }
+    if (popup) popup.classList.add("hidden");
+    if (bar) bar.classList.remove("running");
+}
+
+function showNotificationPopup(title, body) {
+    const popup = document.getElementById("notification-popup");
+    const titleEl = document.getElementById("notification-popup-title");
+    const bodyEl = document.getElementById("notification-popup-body");
+    const bar = document.getElementById("notification-popup-bar");
+    if (!popup || !titleEl || !bodyEl) return;
+
+    if (notificationPopupTimer) {
+        clearTimeout(notificationPopupTimer);
+        notificationPopupTimer = null;
+    }
+
+    titleEl.textContent = title || "⏰ Reminder";
+    bodyEl.textContent = body || "It's time for this activity!";
+    popup.classList.remove("hidden");
+
+    if (bar) {
+        bar.classList.remove("running");
+        void bar.offsetWidth;
+        bar.classList.add("running");
+    }
+
+    notificationPopupTimer = setTimeout(closeNotificationPopup, NOTIFY_AUTO_CLOSE_MS);
+}
+
+const notificationPopupCloseBtn = document.getElementById("notification-popup-close");
+if (notificationPopupCloseBtn) {
+    notificationPopupCloseBtn.addEventListener("click", closeNotificationPopup);
+}
 
 function showWindowNotificationFallback(title, options) {
     try {
@@ -567,7 +609,7 @@ function showWindowNotificationFallback(title, options) {
         };
         setTimeout(function() {
             try { notification.close(); } catch (e) {}
-        }, DESKTOP_NOTIFY_AUTO_CLOSE_MS);
+        }, NOTIFY_AUTO_CLOSE_MS);
     } catch (error) {
         try {
             const fallback = new Notification(title, {
@@ -579,7 +621,7 @@ function showWindowNotificationFallback(title, options) {
             };
             setTimeout(function() {
                 try { fallback.close(); } catch (e) {}
-            }, DESKTOP_NOTIFY_AUTO_CLOSE_MS);
+            }, NOTIFY_AUTO_CLOSE_MS);
         } catch (fallbackError) {
             console.log("Notification failed:", fallbackError);
         }
@@ -605,7 +647,7 @@ function showDesktopNotification(title, body, tag) {
                 swRegistration.getNotifications(tag ? { tag: tag } : undefined).then(function(list) {
                     list.forEach(function(n) { n.close(); });
                 }).catch(function() {});
-            }, DESKTOP_NOTIFY_AUTO_CLOSE_MS);
+            }, NOTIFY_AUTO_CLOSE_MS);
         }).catch(function() {
             showWindowNotificationFallback(title, options);
         });
@@ -616,6 +658,7 @@ function showDesktopNotification(title, body, tag) {
 
 function sendNotification(title, body, activity) {
     const tag = activity ? `akoko-${activity.date}-${activity.time}-${activity.name}` : undefined;
+    showNotificationPopup(title, body);
     showDesktopNotification(title, body, tag);
 }
 
