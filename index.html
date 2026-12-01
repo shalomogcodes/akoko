@@ -34,6 +34,9 @@
                     <path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
                 </svg>
             </button>
+            <button id="side-panel-open-btn" class="panel-trigger-btn" type="button" aria-label="Open settings and tools panel" title="Settings &amp; Tools">
+                ⚙️ Tools
+            </button>
         </nav>
 
         <!-- Centered Statistics Dashboard -->
@@ -130,28 +133,8 @@
                 </form>
             </div>
 
-            <!-- RIGHT: Toolbar, Filter & Lists -->
+            <!-- RIGHT: Filter & Lists -->
             <div class="lists-column">
-
-                <!-- Utility Toolbar: Alarm Tone + Test, Export/Backup/Import -->
-                <div class="utility-toolbar">
-                    <div class="alarm-controls-group">
-                        <select id="alarm-tone" aria-label="Alarm sound tone" title="Alarm sound">
-                            <option value="classic">🔔 Classic Ring</option>
-                            <option value="chime">🎵 Soft Chime</option>
-                            <option value="urgent">🚨 Urgent Beep</option>
-                        </select>
-                        <button type="button" id="test-alarm-btn" class="toolbar-btn">🔊 Test Alarm</button>
-                    </div>
-
-                    <div class="data-actions-group">
-                        <button type="button" id="export-btn" class="action-btn" title="Export activities to CSV">📥 CSV</button>
-                        <button type="button" id="backup-json-btn" class="toolbar-btn" title="Download JSON backup">💾 Backup</button>
-                        <button type="button" id="import-btn" class="toolbar-btn" title="Restore from JSON or CSV">📤 Restore</button>
-                        <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
-                    </div>
-                </div>
-                
                 <div class="search-filter-container">
                     <input type="text" id="search-input" placeholder="🔍 Search activities...">
                     <select id="filter-category" aria-label="Filter by category">
@@ -228,6 +211,41 @@
         </div>
 
     </div> <!-- End App Container -->
+
+    <!-- Slide-Over Side Panel -->
+    <div id="side-panel-backdrop" class="side-panel-backdrop"></div>
+    <aside id="side-panel" class="side-panel" aria-hidden="true" aria-label="Settings and Tools">
+        <div class="side-panel-header">
+            <h3>⚙️ Settings &amp; Tools</h3>
+            <button type="button" id="side-panel-close-btn" class="side-panel-close-btn" aria-label="Close side panel">✕</button>
+        </div>
+
+        <div class="side-panel-body">
+            <div class="side-panel-section">
+                <h4>Appearance</h4>
+                <button type="button" id="panel-theme-toggle" class="panel-btn">🌙 Switch to Dark Mode</button>
+            </div>
+
+            <div class="side-panel-section">
+                <h4>Alarm &amp; Sound</h4>
+                <label for="alarm-tone">Alarm Tone:</label>
+                <select id="alarm-tone" aria-label="Alarm sound tone" title="Alarm sound">
+                    <option value="classic">🔔 Classic Ring</option>
+                    <option value="chime">🎵 Soft Chime</option>
+                    <option value="urgent">🚨 Urgent Beep</option>
+                </select>
+                <button type="button" id="test-alarm-btn" class="panel-btn">🔊 Test Alarm</button>
+            </div>
+
+            <div class="side-panel-section">
+                <h4>Data &amp; Backup</h4>
+                <button type="button" id="export-btn" class="panel-btn primary">📥 Export CSV</button>
+                <button type="button" id="backup-json-btn" class="panel-btn">💾 Backup (JSON)</button>
+                <button type="button" id="import-btn" class="panel-btn">📤 Restore (JSON / CSV)</button>
+                <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
+            </div>
+        </div>
+    </aside>
 
     <div id="toast-message" class="toast">Activity Added!</div>
     <script src="script.js"></script>

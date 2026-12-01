@@ -134,32 +134,70 @@ if (cancelEditBtn) {
     cancelEditBtn.addEventListener("click", cancelEditSession);
 }
 document.addEventListener("keydown", function(event) {
-    if (event.key !== "Escape" || !editingActivity) return;
-    const snoozeOpen = document.getElementById("snooze-modal") && !document.getElementById("snooze-modal").classList.contains("hidden");
+    if (event.key !== "Escape") return;
     const confirmOpen = document.getElementById("confirm-modal") && !document.getElementById("confirm-modal").classList.contains("hidden");
-    if (!snoozeOpen && !confirmOpen) {
+    if (confirmOpen) return;
+    if (sidePanel && sidePanel.classList.contains("open")) {
+        closeSidePanel();
+        return;
+    }
+    const snoozeOpen = document.getElementById("snooze-modal") && !document.getElementById("snooze-modal").classList.contains("hidden");
+    if (!snoozeOpen && editingActivity) {
         cancelEditSession();
     }
 });
 
+// --- SLIDE-OVER SIDE PANEL LOGIC ---
+const sidePanel = document.getElementById("side-panel");
+const sidePanelBackdrop = document.getElementById("side-panel-backdrop");
+const sidePanelOpenBtn = document.getElementById("side-panel-open-btn");
+const sidePanelCloseBtn = document.getElementById("side-panel-close-btn");
+
+function openSidePanel() {
+    if (sidePanel) {
+        sidePanel.classList.add("open");
+        sidePanel.setAttribute("aria-hidden", "false");
+    }
+    if (sidePanelBackdrop) sidePanelBackdrop.classList.add("open");
+}
+
+function closeSidePanel() {
+    if (sidePanel) {
+        sidePanel.classList.remove("open");
+        sidePanel.setAttribute("aria-hidden", "true");
+    }
+    if (sidePanelBackdrop) sidePanelBackdrop.classList.remove("open");
+}
+
+if (sidePanelOpenBtn) sidePanelOpenBtn.addEventListener("click", openSidePanel);
+if (sidePanelCloseBtn) sidePanelCloseBtn.addEventListener("click", closeSidePanel);
+if (sidePanelBackdrop) sidePanelBackdrop.addEventListener("click", closeSidePanel);
+
 // --- DARK MODE TOGGLE LOGIC ---
 const themeToggleBtn = document.getElementById("theme-toggle");
+const panelThemeToggleBtn = document.getElementById("panel-theme-toggle");
 const body = document.body;
+
+function syncThemeUI() {
+    const isDark = body.classList.contains("dark-mode");
+    if (panelThemeToggleBtn) {
+        panelThemeToggleBtn.textContent = isDark ? "☀️ Switch to Light Mode" : "🌙 Switch to Dark Mode";
+    }
+}
+
+function toggleTheme() {
+    body.classList.toggle("dark-mode");
+    localStorage.setItem("theme", body.classList.contains("dark-mode") ? "dark" : "light");
+    syncThemeUI();
+}
 
 if (localStorage.getItem("theme") === "dark") {
     body.classList.add("dark-mode");
 }
+syncThemeUI();
 
-if (themeToggleBtn) {
-    themeToggleBtn.addEventListener("click", function() {
-        body.classList.toggle("dark-mode");
-        if (body.classList.contains("dark-mode")) {
-            localStorage.setItem("theme", "dark");
-        } else {
-            localStorage.setItem("theme", "light");
-        }
-    });
-}
+if (themeToggleBtn) themeToggleBtn.addEventListener("click", toggleTheme);
+if (panelThemeToggleBtn) panelThemeToggleBtn.addEventListener("click", toggleTheme);
 
 function showToast(message) {
     const toast = document.getElementById("toast-message");
