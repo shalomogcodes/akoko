@@ -13,6 +13,9 @@ const activityInput = document.getElementById("activity");
 const activityDateInput = document.getElementById("activity-date");
 const activityForm = document.getElementById("activity-form");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
+const editModeBanner = document.getElementById("edit-mode-banner");
+const editModeText = document.getElementById("edit-mode-text");
+const topCancelEditBtn = document.getElementById("top-cancel-edit-btn");
 const subtaskInput = document.getElementById("subtask-input");
 const addSubtaskBtn = document.getElementById("add-subtask-btn");
 const formSubtasksList = document.getElementById("form-subtasks-list");
@@ -109,6 +112,9 @@ function resetEditState(clearForm = false) {
     if (cancelEditBtn) {
         cancelEditBtn.classList.add("hidden");
     }
+    if (editModeBanner) {
+        editModeBanner.classList.add("hidden");
+    }
     if (activityForm) {
         const submitBtn = activityForm.querySelector("button[type='submit']");
         if (submitBtn) {
@@ -124,11 +130,26 @@ function resetEditState(clearForm = false) {
     }
 }
 
-if (cancelEditBtn) {
-    cancelEditBtn.addEventListener("click", function() {
-        resetEditState(true);
-    });
+function cancelEditSession() {
+    resetEditState(true);
+    redrawAll();
+    showToast("Edit cancelled.");
 }
+
+if (cancelEditBtn) {
+    cancelEditBtn.addEventListener("click", cancelEditSession);
+}
+if (topCancelEditBtn) {
+    topCancelEditBtn.addEventListener("click", cancelEditSession);
+}
+document.addEventListener("keydown", function(event) {
+    if (event.key !== "Escape" || !editingActivity) return;
+    const snoozeOpen = document.getElementById("snooze-modal") && !document.getElementById("snooze-modal").classList.contains("hidden");
+    const confirmOpen = document.getElementById("confirm-modal") && !document.getElementById("confirm-modal").classList.contains("hidden");
+    if (!snoozeOpen && !confirmOpen) {
+        cancelEditSession();
+    }
+});
 
 // --- DARK MODE TOGGLE LOGIC ---
 const themeToggleBtn = document.getElementById("theme-toggle");
@@ -1314,10 +1335,20 @@ function populateFormForEdit(activity, isOverdue = false) {
     if (cancelEditBtn) {
         cancelEditBtn.classList.remove("hidden");
     }
+    if (editModeBanner && editModeText) {
+        editModeText.textContent = (isOverdue ? "📅 Rescheduling: " : "✏️ Editing: ") + activity.name;
+        editModeBanner.classList.remove("hidden");
+    }
     const submitBtn = activityForm.querySelector("button[type='submit']");
     submitBtn.textContent = isOverdue ? "Reschedule Activity" : "Update Activity";
     submitBtn.style.backgroundColor = isOverdue ? "#e67e22" : "#fdcb6e";
     submitBtn.style.color = "#2d3436";
+
+    redrawAll();
+    const formColumn = activityForm.closest(".form-column");
+    if (formColumn) {
+        formColumn.scrollTop = 0;
+    }
     activityForm.scrollIntoView({ behavior: "smooth" });
 }
 
@@ -1442,10 +1473,17 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     buttonContainer.className = "activity-buttons";
     
     const editBtn = document.createElement("button");
-    editBtn.textContent = isOverdue ? "Reschedule" : "Edit";
+    const isCurrentlyEditing = editingActivity === activity;
+    editBtn.textContent = isCurrentlyEditing
+        ? (isOverdue ? "Cancel Reschedule" : "Cancel Edit")
+        : (isOverdue ? "Reschedule" : "Edit");
     editBtn.className = isOverdue ? "reschedule-btn" : "edit-btn";
     editBtn.addEventListener("click", function() {
-        populateFormForEdit(activity, isOverdue);
+        if (editingActivity === activity) {
+            cancelEditSession();
+        } else {
+            populateFormForEdit(activity, isOverdue);
+        }
     });
     buttonContainer.appendChild(editBtn);
 
