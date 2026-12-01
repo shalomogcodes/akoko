@@ -3,7 +3,7 @@ let editingActivity = null;
 let currentDueActivity = null;
 let dueNotificationQueue = [];
 let toastTimer = null;
-let lastCheckedDate = getTodayDateString();
+let lastCheckedMinute = "";
 
 const intro = document.getElementById("intro");
 intro.textContent = "Daily Moves: Mapped and Planned.";
@@ -11,6 +11,7 @@ intro.textContent = "Daily Moves: Mapped and Planned.";
 const activityInput = document.getElementById("activity");
 const activityDateInput = document.getElementById("activity-date");
 const activityForm = document.getElementById("activity-form");
+const cancelEditBtn = document.getElementById("cancel-edit-btn");
 
 // Default the date input to empty (user must select)
 
@@ -24,6 +25,9 @@ function saveActivities() {
 
 function resetEditState(clearForm = false) {
     editingActivity = null;
+    if (cancelEditBtn) {
+        cancelEditBtn.classList.add("hidden");
+    }
     if (activityForm) {
         const submitBtn = activityForm.querySelector("button[type='submit']");
         if (submitBtn) {
@@ -35,6 +39,12 @@ function resetEditState(clearForm = false) {
             activityForm.reset();
         }
     }
+}
+
+if (cancelEditBtn) {
+    cancelEditBtn.addEventListener("click", function() {
+        resetEditState(true);
+    });
 }
 
 // --- DARK MODE TOGGLE LOGIC ---
@@ -126,7 +136,11 @@ function getAudioContext() {
 function unlockAudio() {
     const ctx = getAudioContext();
     if (ctx && ctx.state === "suspended") {
-        ctx.resume().catch(function() {});
+        ctx.resume().then(function() {
+            if (isAlarmRinging && ctx.state === "running") {
+                updateAlarmUI();
+            }
+        }).catch(function() {});
     }
 }
 
@@ -139,7 +153,10 @@ function updateAlarmUI(stoppedMessage) {
 
     if (statusEl) {
         if (isAlarmRinging) {
-            statusEl.textContent = "🔔 Alarm ringing...";
+            const audioSuspended = sharedAudioCtx && sharedAudioCtx.state === "suspended";
+            statusEl.textContent = audioSuspended
+                ? "🔔 Alarm ringing... (click anywhere for sound)"
+                : "🔔 Alarm ringing...";
             statusEl.classList.add("ringing");
             statusEl.classList.remove("hidden");
         } else if (stoppedMessage) {
@@ -161,7 +178,14 @@ function updateAlarmUI(stoppedMessage) {
     }
 }
 
+function checkAlarmExpiration() {
+    if (isAlarmRinging && Date.now() - alarmStartTime >= ALARM_DURATION_MS) {
+        stopAlarm(true);
+    }
+}
+
 function playAlarmRingCycle() {
+    checkAlarmExpiration();
     if (!isAlarmRinging || Date.now() - alarmStartTime >= ALARM_DURATION_MS - 150) {
         return;
     }
@@ -170,7 +194,7 @@ function playAlarmRingCycle() {
         if (!ctx) return;
 
         const scheduleRingTones = function() {
-            if (!isAlarmRinging || Date.now() - alarmStartTime >= ALARM_DURATION_MS - 150) {
+            if (!isAlarmRinging || ctx.state !== "running" || Date.now() - alarmStartTime >= ALARM_DURATION_MS - 150) {
                 return;
             }
             const now = ctx.currentTime;
@@ -206,8 +230,13 @@ function playAlarmRingCycle() {
         };
 
         if (ctx.state === "suspended") {
-            ctx.resume().then(scheduleRingTones).catch(function() {});
-        } else {
+            ctx.resume().then(function() {
+                if (isAlarmRinging && ctx.state === "running") {
+                    updateAlarmUI();
+                    scheduleRingTones();
+                }
+            }).catch(function() {});
+        } else if (ctx.state === "running") {
             scheduleRingTones();
         }
     } catch (error) {
@@ -312,14 +341,13 @@ function showDesktopNotification(title, body, tag) {
 function sendNotification(title, body, activity) {
     const tag = activity ? `akoko-${activity.date}-${activity.time}-${activity.name}` : undefined;
     showDesktopNotification("⏰ Reminder: " + title, body, tag);
-    startAlarm();
 }
 
 function openModal(activity) {
     currentDueActivity = activity;
     document.getElementById("modal-title").textContent = "⏰ Time for: " + activity.name;
     document.getElementById("modal-desc").textContent = activity.description || "No description provided.";
-    updateAlarmUI("");
+    startAlarm();
 
     const hintEl = document.getElementById("modal-notify-hint");
     if (hintEl) {
@@ -366,20 +394,35 @@ function completeActivity(activity) {
     if (repeat !== "None") {
         const [y, m, d] = activity.date.split('-').map(Number);
         const currentDateObj = new Date(y, m - 1, d);
+        const now = new Date();
+        const todayString = formatDateString(now);
+        const currentTime24 = getCurrentTime24(now);
+        const activityTime24 = activity.time ? convertTo24Hour(activity.time) : "";
 
-        if (repeat === "Daily") {
-            currentDateObj.setDate(currentDateObj.getDate() + 1);
-        } else if (repeat === "Weekly") {
-            currentDateObj.setDate(currentDateObj.getDate() + 7);
-        } else if (repeat === "Monthly") {
-            const targetMonth = currentDateObj.getMonth() + 1;
-            currentDateObj.setDate(1);
-            currentDateObj.setMonth(targetMonth);
-            const daysInTargetMonth = new Date(currentDateObj.getFullYear(), currentDateObj.getMonth() + 1, 0).getDate();
-            currentDateObj.setDate(Math.min(d, daysInTargetMonth));
-        }
+        const advanceOneStep = () => {
+            if (repeat === "Daily") {
+                currentDateObj.setDate(currentDateObj.getDate() + 1);
+            } else if (repeat === "Weekly") {
+                currentDateObj.setDate(currentDateObj.getDate() + 7);
+            } else if (repeat === "Monthly") {
+                const targetMonth = currentDateObj.getMonth() + 1;
+                currentDateObj.setDate(1);
+                currentDateObj.setMonth(targetMonth);
+                const daysInTargetMonth = new Date(currentDateObj.getFullYear(), currentDateObj.getMonth() + 1, 0).getDate();
+                currentDateObj.setDate(Math.min(d, daysInTargetMonth));
+            }
+        };
 
-        const nextDateString = formatDateString(currentDateObj);
+        let steps = 0;
+        let nextDateString = "";
+        do {
+            advanceOneStep();
+            nextDateString = formatDateString(currentDateObj);
+            steps++;
+        } while (
+            steps < 1000 &&
+            (nextDateString < todayString || (nextDateString === todayString && activityTime24 && activityTime24 < currentTime24))
+        );
 
         myActivities.push({
             name: activity.name,
@@ -535,17 +578,20 @@ function snoozeActivity(minutes) {
 }
 
 function checkForNotifications() {
+    checkAlarmExpiration();
+
     const now = new Date();
     const todayString = formatDateString(now);
+    const currentTime24 = getCurrentTime24(now);
+    const currentMinuteKey = todayString + " " + currentTime24;
 
-    if (todayString !== lastCheckedDate) {
-        lastCheckedDate = todayString;
+    if (lastCheckedMinute && currentMinuteKey !== lastCheckedMinute) {
+        lastCheckedMinute = currentMinuteKey;
         redrawAll();
+    } else {
+        lastCheckedMinute = currentMinuteKey;
     }
-    
-    const currentHours = now.getHours().toString().padStart(2, '0');
-    const currentMinutes = now.getMinutes().toString().padStart(2, '0');
-    const currentTime24 = currentHours + ':' + currentMinutes;
+
     let didNotify = false;
 
     myActivities.forEach(function(activity) {
@@ -555,7 +601,9 @@ function checkForNotifications() {
                 sendNotification(activity.name, activity.description, activity);
                 activity.notified = true;
                 didNotify = true;
-                dueNotificationQueue.push(activity);
+                if (!dueNotificationQueue.includes(activity) && currentDueActivity !== activity) {
+                    dueNotificationQueue.push(activity);
+                }
             }
         }
     });
@@ -566,6 +614,20 @@ function checkForNotifications() {
     if (!currentDueActivity && dueNotificationQueue.length > 0) {
         showNextModal();
     }
+}
+
+function getCurrentTime24(dateObj = new Date()) {
+    const hours = dateObj.getHours().toString().padStart(2, '0');
+    const minutes = dateObj.getMinutes().toString().padStart(2, '0');
+    return `${hours}:${minutes}`;
+}
+
+function isActivityOverdue(activity, now = new Date()) {
+    const todayString = formatDateString(now);
+    if (activity.date < todayString) return true;
+    if (activity.date > todayString) return false;
+    if (!activity.time) return false;
+    return convertTo24Hour(activity.time) < getCurrentTime24(now);
 }
 
 function formatDateString(dateObj) {
@@ -629,12 +691,13 @@ function toggleClearButton() {
 }
 
 function updateStats() {
-    const todayString = getTodayDateString();
+    const now = new Date();
+    const todayString = formatDateString(now);
     const uncompleted = myActivities.filter(act => !act.isCompleted);
     const completed = myActivities.filter(act => act.isCompleted);
 
-    const overdueCount = uncompleted.filter(act => act.date < todayString).length;
-    const todayCount = uncompleted.filter(act => act.date === todayString).length;
+    const overdueCount = uncompleted.filter(act => isActivityOverdue(act, now)).length;
+    const todayCount = uncompleted.filter(act => act.date === todayString && !isActivityOverdue(act, now)).length;
     const upcomingCount = uncompleted.filter(act => act.date > todayString).length;
     const completedCount = completed.length;
 
@@ -658,7 +721,8 @@ function redrawAll() {
     if (upcomingList) upcomingList.innerHTML = "";
     if (completedList) completedList.innerHTML = "";
 
-    const todayString = getTodayDateString();
+    const now = new Date();
+    const todayString = formatDateString(now);
     const uncompleted = myActivities.filter(act => !act.isCompleted);
     const completed = myActivities.filter(act => act.isCompleted);
 
@@ -672,8 +736,8 @@ function redrawAll() {
         return matchesSearch && matchesPriority;
     };
 
-    const overdue = uncompleted.filter(act => act.date < todayString).filter(matchesFilter);
-    const todaysActivities = uncompleted.filter(act => act.date === todayString).filter(matchesFilter);
+    const overdue = uncompleted.filter(act => isActivityOverdue(act, now)).filter(matchesFilter);
+    const todaysActivities = uncompleted.filter(act => act.date === todayString && !isActivityOverdue(act, now)).filter(matchesFilter);
     const upcomingActivities = uncompleted.filter(act => act.date > todayString).filter(matchesFilter);
     const filteredCompleted = completed.filter(matchesFilter);
 
@@ -710,10 +774,11 @@ function exportToCSV() {
             return '"' + str.replace(/"/g, '""') + '"';
         };
 
-        const todayString = getTodayDateString();
+        const now = new Date();
+        const todayString = formatDateString(now);
         let status = "Upcoming";
         if (activity.isCompleted) status = "Completed";
-        else if (activity.date < todayString) status = "Overdue";
+        else if (isActivityOverdue(activity, now)) status = "Overdue";
         else if (activity.date === todayString) status = "Today";
 
         const row = [
@@ -804,6 +869,9 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         document.getElementById("repeat").value = repeat;
         
         editingActivity = activity;
+        if (cancelEditBtn) {
+            cancelEditBtn.classList.remove("hidden");
+        }
         const submitBtn = activityForm.querySelector("button[type='submit']");
         submitBtn.textContent = isOverdue ? "Reschedule Activity" : "Update Activity";
         submitBtn.style.backgroundColor = isOverdue ? "#e67e22" : "#fdcb6e"; 
@@ -877,6 +945,11 @@ activityForm.addEventListener("submit", function (event) {
         activityForm.reset();
     };
 
+    const now = new Date();
+    const todayString = formatDateString(now);
+    const currentTime24 = getCurrentTime24(now);
+    const isPastDateTime = activityDate < todayString || (activityDate === todayString && time24Hour < currentTime24);
+
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
     if (editingIndex !== -1) {
         const originalActivity = myActivities[editingIndex];
@@ -885,7 +958,7 @@ activityForm.addEventListener("submit", function (event) {
             priority: activityPriority, description: activityDescription,
             repeat: activityRepeat,
             isCompleted: originalActivity.isCompleted,
-            notified: false
+            notified: isPastDateTime
         };
         resetEditState(false);
         showToast("Activity updated successfully!");
@@ -900,17 +973,16 @@ activityForm.addEventListener("submit", function (event) {
                 priority: activityPriority, description: activityDescription,
                 repeat: activityRepeat,
                 isCompleted: false,
-                notified: false
+                notified: isPastDateTime
             });
             showToast("Activity added successfully!");
             finalizeFormSubmit();
         };
 
-        const todayString = getTodayDateString();
-        if (activityDate < todayString) {
+        if (isPastDateTime) {
             openConfirmModal({
-                title: "⚠️ Past Date Selected",
-                message: "This date is in the past. Do you want to add it to your Overdue list?",
+                title: "⚠️ Past Date/Time Selected",
+                message: "This date and time is in the past. Do you want to add it to your Overdue list?",
                 confirmText: "Add to Overdue",
                 variant: "warn",
                 onConfirm: addActivity
