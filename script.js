@@ -556,6 +556,8 @@ if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
     });
 }
 
+const DESKTOP_NOTIFY_AUTO_CLOSE_MS = 6000;
+
 function showWindowNotificationFallback(title, options) {
     try {
         const notification = new Notification(title, options);
@@ -563,6 +565,9 @@ function showWindowNotificationFallback(title, options) {
             window.focus();
             notification.close();
         };
+        setTimeout(function() {
+            try { notification.close(); } catch (e) {}
+        }, DESKTOP_NOTIFY_AUTO_CLOSE_MS);
     } catch (error) {
         try {
             const fallback = new Notification(title, {
@@ -572,6 +577,9 @@ function showWindowNotificationFallback(title, options) {
                 window.focus();
                 fallback.close();
             };
+            setTimeout(function() {
+                try { fallback.close(); } catch (e) {}
+            }, DESKTOP_NOTIFY_AUTO_CLOSE_MS);
         } catch (fallbackError) {
             console.log("Notification failed:", fallbackError);
         }
@@ -584,7 +592,7 @@ function showDesktopNotification(title, body, tag) {
     const options = {
         body: body || "It's time for this activity!",
         icon: "favicon.ico",
-        requireInteraction: true
+        requireInteraction: false
     };
     if (tag) {
         options.tag = tag;
@@ -592,7 +600,13 @@ function showDesktopNotification(title, body, tag) {
     }
 
     if (swRegistration && swRegistration.active) {
-        swRegistration.showNotification(title, options).catch(function() {
+        swRegistration.showNotification(title, options).then(function() {
+            setTimeout(function() {
+                swRegistration.getNotifications(tag ? { tag: tag } : undefined).then(function(list) {
+                    list.forEach(function(n) { n.close(); });
+                }).catch(function() {});
+            }, DESKTOP_NOTIFY_AUTO_CLOSE_MS);
+        }).catch(function() {
             showWindowNotificationFallback(title, options);
         });
     } else {
