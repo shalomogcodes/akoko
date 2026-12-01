@@ -157,37 +157,6 @@ label {
     font-size: 13px;
 }
 
-.label-with-shortcuts {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 6px;
-}
-.label-with-shortcuts label {
-    margin-bottom: 0;
-}
-.quick-date-btns {
-    display: flex;
-    gap: 6px;
-}
-.quick-date-btn {
-    width: auto;
-    margin-top: 0;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 600;
-    border-radius: 999px;
-    border: 1px solid var(--heading-color);
-    background: transparent;
-    color: var(--heading-color);
-    cursor: pointer;
-}
-.quick-date-btn:hover {
-    background-color: var(--heading-color);
-    color: white;
-    transform: none;
-}
-
 input, textarea, select {
     margin-bottom: 15px;
     width: 100%; 

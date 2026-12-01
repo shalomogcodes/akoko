@@ -130,25 +130,6 @@ if (cancelEditBtn) {
     });
 }
 
-// --- QUICK DATE SHORTCUTS ---
-const quickTodayBtn = document.getElementById("quick-today-btn");
-const quickTomorrowBtn = document.getElementById("quick-tomorrow-btn");
-
-if (quickTodayBtn) {
-    quickTodayBtn.addEventListener("click", function() {
-        if (activityDateInput) activityDateInput.value = getTodayDateString();
-    });
-}
-if (quickTomorrowBtn) {
-    quickTomorrowBtn.addEventListener("click", function() {
-        if (activityDateInput) {
-            const d = new Date();
-            d.setDate(d.getDate() + 1);
-            activityDateInput.value = formatDateString(d);
-        }
-    });
-}
-
 // --- DARK MODE TOGGLE LOGIC ---
 const themeToggleBtn = document.getElementById("theme-toggle");
 const body = document.body;
