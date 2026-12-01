@@ -867,33 +867,6 @@ function snoozeActivity(minutes) {
     showToast("Snoozed for " + mins + " minutes!");
 }
 
-const customSnoozeInput = document.getElementById("custom-snooze-input");
-const customSnoozeBtn = document.getElementById("custom-snooze-btn");
-
-function handleCustomSnooze() {
-    if (!customSnoozeInput) return;
-    const mins = parseInt(customSnoozeInput.value, 10);
-    if (!Number.isFinite(mins) || mins < 1 || mins > 1440) {
-        showToast("Enter snooze minutes between 1 and 1440.");
-        customSnoozeInput.focus();
-        return;
-    }
-    customSnoozeInput.value = "";
-    snoozeActivity(mins);
-}
-
-if (customSnoozeBtn) {
-    customSnoozeBtn.addEventListener("click", handleCustomSnooze);
-}
-if (customSnoozeInput) {
-    customSnoozeInput.addEventListener("keydown", function(event) {
-        if (event.key === "Enter") {
-            event.preventDefault();
-            handleCustomSnooze();
-        }
-    });
-}
-
 function getActivityDateTime(activity) {
     if (!activity || !activity.date) return null;
     const parts = activity.date.split('-').map(Number);

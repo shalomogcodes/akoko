@@ -704,19 +704,6 @@ h2 {
 .done-btn-modal { background-color: #4CAF50; color: white; }
 .stop-alarm-btn { background-color: #ff4d4d; color: white; }
 .stop-alarm-btn.hidden { display: none; }
-.custom-snooze-row {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-    align-items: center;
-    margin-top: 12px;
-}
-.custom-snooze-row input {
-    width: 110px;
-    margin-bottom: 0;
-    padding: 8px;
-    font-size: 13px;
-}
 @keyframes alarmPulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.45; }
