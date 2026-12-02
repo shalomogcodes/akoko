@@ -32,13 +32,28 @@ function normalizeActivity(raw) {
               .filter(s => s.text)
         : [];
 
+    const validCategories = {
+        personal: "Personal",
+        work: "Work",
+        school: "School",
+        health: "Health",
+        other: "Other"
+    };
+    const validPriorities = {
+        low: "Low",
+        medium: "Medium",
+        high: "High"
+    };
+    const catKey = String(raw.category || "").trim().toLowerCase();
+    const prioKey = String(raw.priority || "").trim().toLowerCase();
+
     const reminderNum = Number(raw.reminderMinutes);
     return {
         name: name,
         date: date,
         time: String(raw.time || "").trim(),
-        category: String(raw.category || "Personal"),
-        priority: String(raw.priority || "Medium"),
+        category: validCategories[catKey] || "Personal",
+        priority: validPriorities[prioKey] || "Medium",
         description: String(raw.description || ""),
         repeat: String(raw.repeat || "None"),
         reminderMinutes: Number.isFinite(reminderNum) && reminderNum >= 0 ? reminderNum : 0,
@@ -272,8 +287,29 @@ function recordStreakCompletion() {
 
     const nextCount = data.lastDate === yesterdayStr ? data.count + 1 : 1;
     try {
-        localStorage.setItem("akokoStreak", JSON.stringify({ count: nextCount, lastDate: todayStr }));
+        localStorage.setItem("akokoStreak", JSON.stringify({
+            count: nextCount,
+            lastDate: todayStr,
+            prevCount: data.count || 0,
+            prevLastDate: data.lastDate || ""
+        }));
     } catch (e) {}
+}
+
+function revertTodayStreakIfNeeded() {
+    const todayStr = getTodayDateString();
+    const hasCompletedToday = myActivities.some(act => act.isCompleted && act.date === todayStr);
+    if (hasCompletedToday) return;
+
+    const data = getStreakData();
+    if (data.lastDate === todayStr) {
+        try {
+            localStorage.setItem("akokoStreak", JSON.stringify({
+                count: typeof data.prevCount === "number" ? data.prevCount : 0,
+                lastDate: typeof data.prevLastDate === "string" ? data.prevLastDate : ""
+            }));
+        } catch (e) {}
+    }
 }
 
 // --- NOTIFICATION & 20-SECOND ALARM FUNCTIONS ---
@@ -658,7 +694,6 @@ function showDesktopNotification(title, body, tag) {
 
 function sendNotification(title, body, activity) {
     const tag = activity ? `akoko-${activity.date}-${activity.time}-${activity.name}` : undefined;
-    showNotificationPopup(title, body);
     showDesktopNotification(title, body, tag);
 }
 
@@ -669,10 +704,12 @@ function openModal(activity) {
     const dueDt = getActivityDateTime(activity);
     const isEarly = offset > 0 && dueDt && now < dueDt;
 
-    document.getElementById("modal-title").textContent = isEarly
+    const modalTitle = isEarly
         ? `⏰ Upcoming in ${offset} min: ${activity.name}`
         : `⏰ Time for: ${activity.name}`;
+    document.getElementById("modal-title").textContent = modalTitle;
     document.getElementById("modal-desc").textContent = activity.description || "No description provided.";
+    showNotificationPopup(modalTitle, activity.description);
     startAlarm(false);
 
     const hintEl = document.getElementById("modal-notify-hint");
@@ -782,6 +819,7 @@ function completeActivity(activity) {
 function reopenActivity(activity) {
     activity.isCompleted = false;
     activity.notified = isActivityOverdue(activity);
+    revertTodayStreakIfNeeded();
     saveActivities();
     redrawAll();
     showToast("Activity reopened!");
