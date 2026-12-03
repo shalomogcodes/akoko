@@ -1,7 +1,6 @@
 let myActivities = [];
 let editingActivity = null;
-let currentDueActivity = null;
-let dueNotificationQueue = [];
+let activeDueActivities = [];
 let toastTimer = null;
 let lastCheckedMinute = "";
 let draftSubtasks = [];
@@ -424,10 +423,10 @@ document.addEventListener("click", unlockAudio);
 document.addEventListener("keydown", unlockAudio);
 
 function updateAlarmUI(stoppedMessage) {
-    const statusEl = document.getElementById("alarm-status");
-    const stopBtn = document.getElementById("stop-alarm-btn");
+    const statusEls = document.querySelectorAll("#due-modals-container .alarm-status");
+    const stopBtns = document.querySelectorAll("#due-modals-container .stop-alarm-btn");
 
-    if (statusEl) {
+    statusEls.forEach(function(statusEl) {
         if (isAlarmRinging && !isTestingAlarm) {
             const audioSuspended = sharedAudioCtx && sharedAudioCtx.state === "suspended";
             statusEl.textContent = audioSuspended
@@ -443,15 +442,15 @@ function updateAlarmUI(stoppedMessage) {
             statusEl.classList.remove("ringing");
             statusEl.classList.add("hidden");
         }
-    }
+    });
 
-    if (stopBtn) {
+    stopBtns.forEach(function(stopBtn) {
         if (isAlarmRinging && !isTestingAlarm) {
             stopBtn.classList.remove("hidden");
         } else {
             stopBtn.classList.add("hidden");
         }
-    }
+    });
 
     if (testAlarmBtn) {
         if (isAlarmRinging && isTestingAlarm) {
@@ -655,55 +654,117 @@ function sendNotification(title, body, activity) {
     showDesktopNotification(title, body, tag);
 }
 
-function openModal(activity) {
-    currentDueActivity = activity;
-    const offset = activity.reminderMinutes || 0;
+function getNotifyHintMessage() {
+    if (window.location.protocol === "file:") {
+        return "Windows pop-ups are blocked on file:// pages. Open via http://localhost or HTTPS.";
+    }
+    if ("Notification" in window && Notification.permission === "denied") {
+        return "Windows pop-ups are blocked. Allow Notifications in your browser site settings & Windows Settings.";
+    }
+    if ("Notification" in window && Notification.permission !== "granted") {
+        return "Allow notifications in your browser to also get Windows pop-out banners.";
+    }
+    return "";
+}
+
+function renderDueModalCards() {
+    const modalOverlay = document.getElementById("snooze-modal");
+    const container = document.getElementById("due-modals-container");
+    if (!modalOverlay || !container) return;
+
+    activeDueActivities = activeDueActivities.filter(act => myActivities.includes(act) && !act.isCompleted);
+    if (activeDueActivities.length === 0) {
+        stopAlarm(false);
+        container.innerHTML = "";
+        modalOverlay.classList.add("hidden");
+        return;
+    }
+
     const now = new Date();
-    const dueDt = getActivityDateTime(activity);
-    const isEarly = offset > 0 && dueDt && now < dueDt;
+    const hintText = getNotifyHintMessage();
+    container.innerHTML = "";
 
-    const modalTitle = isEarly
-        ? `⏰ Upcoming in ${offset} min: ${activity.name}`
-        : `⏰ Time for: ${activity.name}`;
-    document.getElementById("modal-title").textContent = modalTitle;
-    document.getElementById("modal-desc").textContent = activity.description || "No description provided.";
-    startAlarm(false);
+    activeDueActivities.forEach(function(activity) {
+        const card = document.createElement("div");
+        card.className = "modal-content";
 
-    const hintEl = document.getElementById("modal-notify-hint");
-    if (hintEl) {
-        if (window.location.protocol === "file:") {
-            hintEl.textContent = "Windows pop-ups are blocked on file:// pages. Open via http://localhost or HTTPS.";
-            hintEl.classList.remove("hidden");
-        } else if ("Notification" in window && Notification.permission === "denied") {
-            hintEl.textContent = "Windows pop-ups are blocked. Allow Notifications in your browser site settings & Windows Settings.";
-            hintEl.classList.remove("hidden");
-        } else if ("Notification" in window && Notification.permission !== "granted") {
-            hintEl.textContent = "Allow notifications in your browser to also get Windows pop-out banners.";
-            hintEl.classList.remove("hidden");
-        } else {
-            hintEl.textContent = "";
-            hintEl.classList.add("hidden");
-        }
-    }
+        const offset = activity.reminderMinutes || 0;
+        const dueDt = getActivityDateTime(activity);
+        const isEarly = offset > 0 && dueDt && now < dueDt;
 
-    document.getElementById("snooze-modal").classList.remove("hidden");
+        const titleEl = document.createElement("h3");
+        titleEl.textContent = isEarly
+            ? `⏰ Upcoming in ${offset} min: ${activity.name}`
+            : `⏰ Time for: ${activity.name}`;
+
+        const descEl = document.createElement("p");
+        descEl.textContent = activity.description || "No description provided.";
+
+        const alarmStatusEl = document.createElement("p");
+        alarmStatusEl.className = "alarm-status hidden";
+
+        const hintEl = document.createElement("p");
+        hintEl.className = "modal-notify-hint" + (hintText ? "" : " hidden");
+        hintEl.textContent = hintText;
+
+        const buttonsEl = document.createElement("div");
+        buttonsEl.className = "modal-buttons";
+
+        const stopBtn = document.createElement("button");
+        stopBtn.type = "button";
+        stopBtn.className = "stop-alarm-btn hidden";
+        stopBtn.textContent = "🔕 Stop Alarm";
+        stopBtn.addEventListener("click", function() {
+            stopAlarm(false);
+        });
+
+        const snooze5Btn = document.createElement("button");
+        snooze5Btn.type = "button";
+        snooze5Btn.className = "snooze-btn";
+        snooze5Btn.textContent = "Snooze 5 min";
+        snooze5Btn.addEventListener("click", function() {
+            snoozeActivity(5, activity);
+        });
+
+        const snooze10Btn = document.createElement("button");
+        snooze10Btn.type = "button";
+        snooze10Btn.className = "snooze-btn";
+        snooze10Btn.textContent = "Snooze 10 min";
+        snooze10Btn.addEventListener("click", function() {
+            snoozeActivity(10, activity);
+        });
+
+        const doneBtn = document.createElement("button");
+        doneBtn.type = "button";
+        doneBtn.className = "done-btn-modal";
+        doneBtn.textContent = "Mark as Done";
+        doneBtn.addEventListener("click", function() {
+            markActivityDone(activity);
+        });
+
+        buttonsEl.appendChild(stopBtn);
+        buttonsEl.appendChild(snooze5Btn);
+        buttonsEl.appendChild(snooze10Btn);
+        buttonsEl.appendChild(doneBtn);
+
+        card.appendChild(titleEl);
+        card.appendChild(descEl);
+        card.appendChild(alarmStatusEl);
+        card.appendChild(hintEl);
+        card.appendChild(buttonsEl);
+        container.appendChild(card);
+    });
+
+    modalOverlay.classList.remove("hidden");
+    updateAlarmUI("");
 }
 
-function showNextModal() {
-    while (dueNotificationQueue.length > 0) {
-        const nextActivity = dueNotificationQueue.shift();
-        if (myActivities.includes(nextActivity) && !nextActivity.isCompleted) {
-            openModal(nextActivity);
-            return;
-        }
+function removeDueActivity(activity) {
+    const idx = activeDueActivities.indexOf(activity);
+    if (idx !== -1) {
+        activeDueActivities.splice(idx, 1);
     }
-}
-
-function closeModal() {
-    stopAlarm(false);
-    document.getElementById("snooze-modal").classList.add("hidden");
-    currentDueActivity = null;
-    showNextModal();
+    renderDueModalCards();
 }
 
 function advanceDateByRepeat(dateObj, repeat, anchorDay) {
@@ -925,22 +986,26 @@ function confirmDoneActivity(activity, onConfirmed) {
     });
 }
 
-function markActivityDone() {
+function markActivityDone(targetActivity) {
     stopAlarm(false);
-    if (currentDueActivity) {
-        const activity = currentDueActivity;
-        confirmDoneActivity(activity, closeModal);
+    const activity = targetActivity || activeDueActivities[0];
+    if (activity) {
+        confirmDoneActivity(activity, function() {
+            removeDueActivity(activity);
+        });
     }
 }
 
-function snoozeActivity(minutes) {
-    if (!currentDueActivity) return;
+function snoozeActivity(minutes, targetActivity) {
+    const activity = targetActivity || activeDueActivities[0];
+    if (!activity) return;
     const mins = parseInt(minutes, 10);
     if (!Number.isFinite(mins) || mins < 1) {
         showToast("Please enter a valid number of minutes!");
         return;
     }
 
+    stopAlarm(false);
     const snoozeUntil = new Date();
     snoozeUntil.setMinutes(snoozeUntil.getMinutes() + mins);
     
@@ -949,13 +1014,13 @@ function snoozeActivity(minutes) {
     const newTime24 = newHours + ':' + newMinutes;
     const newTime12 = convertTo12Hour(newTime24);
     
-    currentDueActivity.date = formatDateString(snoozeUntil);
-    currentDueActivity.time = newTime12;
-    currentDueActivity.reminderMinutes = 0;
-    currentDueActivity.notified = false; 
+    activity.date = formatDateString(snoozeUntil);
+    activity.time = newTime12;
+    activity.reminderMinutes = 0;
+    activity.notified = false; 
     
     saveActivities();
-    closeModal();
+    removeDueActivity(activity);
     redrawAll();
     showToast("Snoozed for " + mins + " minutes!");
 }
@@ -1014,17 +1079,16 @@ function checkForNotifications() {
             sendNotification(prefix + activity.name, activity.description, activity);
             activity.notified = true;
             didNotify = true;
-            if (!dueNotificationQueue.includes(activity) && currentDueActivity !== activity) {
-                dueNotificationQueue.push(activity);
+            if (!activeDueActivities.includes(activity)) {
+                activeDueActivities.push(activity);
             }
         }
     });
 
     if (didNotify) {
         saveActivities();
-    }
-    if (!currentDueActivity && dueNotificationQueue.length > 0) {
-        showNextModal();
+        renderDueModalCards();
+        startAlarm(false);
     }
 }
 

@@ -235,20 +235,9 @@
 
         </div> <!-- End Main Layout -->
 
-        <!-- Snooze Modal -->
+        <!-- Snooze Modal (Flex container for 1 or more due tasks) -->
         <div id="snooze-modal" class="modal-overlay hidden">
-            <div class="modal-content">
-                <h3 id="modal-title">⏰ Time for your activity!</h3>
-                <p id="modal-desc">Activity details here...</p>
-                <p id="alarm-status" class="alarm-status hidden">🔔 Alarm ringing...</p>
-                <p id="modal-notify-hint" class="modal-notify-hint hidden"></p>
-                <div class="modal-buttons">
-                    <button id="stop-alarm-btn" class="stop-alarm-btn hidden" type="button" onclick="stopAlarm()">🔕 Stop Alarm</button>
-                    <button class="snooze-btn" onclick="snoozeActivity(5)">Snooze 5 min</button>
-                    <button class="snooze-btn" onclick="snoozeActivity(10)">Snooze 10 min</button>
-                    <button class="done-btn-modal" onclick="markActivityDone()">Mark as Done</button>
-                </div>
-            </div>
+            <div id="due-modals-container" class="due-modals-container"></div>
         </div>
 
         <!-- Warning Confirmation Modal -->
