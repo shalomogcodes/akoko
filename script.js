@@ -593,48 +593,6 @@ if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
 }
 
 const NOTIFY_AUTO_CLOSE_MS = 10000;
-let notificationPopupTimer = null;
-
-function closeNotificationPopup() {
-    const popup = document.getElementById("notification-popup");
-    const bar = document.getElementById("notification-popup-bar");
-    if (notificationPopupTimer) {
-        clearTimeout(notificationPopupTimer);
-        notificationPopupTimer = null;
-    }
-    if (popup) popup.classList.add("hidden");
-    if (bar) bar.classList.remove("running");
-}
-
-function showNotificationPopup(title, body) {
-    const popup = document.getElementById("notification-popup");
-    const titleEl = document.getElementById("notification-popup-title");
-    const bodyEl = document.getElementById("notification-popup-body");
-    const bar = document.getElementById("notification-popup-bar");
-    if (!popup || !titleEl || !bodyEl) return;
-
-    if (notificationPopupTimer) {
-        clearTimeout(notificationPopupTimer);
-        notificationPopupTimer = null;
-    }
-
-    titleEl.textContent = title || "⏰ Reminder";
-    bodyEl.textContent = body || "It's time for this activity!";
-    popup.classList.remove("hidden");
-
-    if (bar) {
-        bar.classList.remove("running");
-        void bar.offsetWidth;
-        bar.classList.add("running");
-    }
-
-    notificationPopupTimer = setTimeout(closeNotificationPopup, NOTIFY_AUTO_CLOSE_MS);
-}
-
-const notificationPopupCloseBtn = document.getElementById("notification-popup-close");
-if (notificationPopupCloseBtn) {
-    notificationPopupCloseBtn.addEventListener("click", closeNotificationPopup);
-}
 
 function showWindowNotificationFallback(title, options) {
     try {
@@ -709,7 +667,6 @@ function openModal(activity) {
         : `⏰ Time for: ${activity.name}`;
     document.getElementById("modal-title").textContent = modalTitle;
     document.getElementById("modal-desc").textContent = activity.description || "No description provided.";
-    showNotificationPopup(modalTitle, activity.description);
     startAlarm(false);
 
     const hintEl = document.getElementById("modal-notify-hint");
