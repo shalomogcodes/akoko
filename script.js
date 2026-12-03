@@ -706,6 +706,61 @@ function closeModal() {
     showNextModal();
 }
 
+function advanceDateByRepeat(dateObj, repeat, anchorDay) {
+    if (repeat === "Daily") {
+        dateObj.setDate(dateObj.getDate() + 1);
+    } else if (repeat === "Weekly") {
+        dateObj.setDate(dateObj.getDate() + 7);
+    } else if (repeat === "Monthly") {
+        const targetMonth = dateObj.getMonth() + 1;
+        dateObj.setDate(1);
+        dateObj.setMonth(targetMonth);
+        const daysInTargetMonth = new Date(dateObj.getFullYear(), dateObj.getMonth() + 1, 0).getDate();
+        dateObj.setDate(Math.min(anchorDay, daysInTargetMonth));
+    }
+}
+
+function rollOverRecurringActivities(now = new Date()) {
+    const todayString = formatDateString(now);
+    const currentTime24 = getCurrentTime24(now);
+    let didRollOver = false;
+
+    myActivities.forEach(function(activity) {
+        const repeat = activity.repeat || "None";
+        if (activity.isCompleted || repeat === "None" || !activity.date || activity.date >= todayString) {
+            return;
+        }
+
+        const parts = activity.date.split('-').map(Number);
+        if (parts.length !== 3 || parts.some(isNaN)) return;
+        const [y, m, d] = parts;
+        const currentDateObj = new Date(y, m - 1, d);
+
+        let steps = 0;
+        let nextDateString = activity.date;
+        while (steps < 1000 && nextDateString < todayString) {
+            advanceDateByRepeat(currentDateObj, repeat, d);
+            nextDateString = formatDateString(currentDateObj);
+            steps++;
+        }
+
+        if (nextDateString !== activity.date) {
+            activity.date = nextDateString;
+            if (Array.isArray(activity.subtasks)) {
+                activity.subtasks.forEach(function(s) { s.done = false; });
+            }
+            const activityTime24 = activity.time ? convertTo24Hour(activity.time) : "";
+            activity.notified = nextDateString === todayString && Boolean(activityTime24 && activityTime24 < currentTime24);
+            didRollOver = true;
+        }
+    });
+
+    if (didRollOver) {
+        saveActivities();
+    }
+    return didRollOver;
+}
+
 // Shared helper to complete single or recurring activities
 function completeActivity(activity) {
     const repeat = activity.repeat || "None";
@@ -720,24 +775,10 @@ function completeActivity(activity) {
         const currentTime24 = getCurrentTime24(now);
         const activityTime24 = activity.time ? convertTo24Hour(activity.time) : "";
 
-        const advanceOneStep = () => {
-            if (repeat === "Daily") {
-                currentDateObj.setDate(currentDateObj.getDate() + 1);
-            } else if (repeat === "Weekly") {
-                currentDateObj.setDate(currentDateObj.getDate() + 7);
-            } else if (repeat === "Monthly") {
-                const targetMonth = currentDateObj.getMonth() + 1;
-                currentDateObj.setDate(1);
-                currentDateObj.setMonth(targetMonth);
-                const daysInTargetMonth = new Date(currentDateObj.getFullYear(), currentDateObj.getMonth() + 1, 0).getDate();
-                currentDateObj.setDate(Math.min(d, daysInTargetMonth));
-            }
-        };
-
         let steps = 0;
         let nextDateString = "";
         do {
-            advanceOneStep();
+            advanceDateByRepeat(currentDateObj, repeat, d);
             nextDateString = formatDateString(currentDateObj);
             steps++;
         } while (
@@ -935,6 +976,11 @@ function checkForNotifications() {
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
     const currentMinuteKey = todayString + " " + currentTime24;
+
+    const prevDate = lastCheckedMinute ? lastCheckedMinute.split(" ")[0] : "";
+    if (prevDate && prevDate !== todayString) {
+        rollOverRecurringActivities(now);
+    }
 
     if (lastCheckedMinute && currentMinuteKey !== lastCheckedMinute) {
         lastCheckedMinute = currentMinuteKey;
@@ -1709,6 +1755,7 @@ if (savedData) {
         console.error("Failed to parse saved activities:", error);
     }
 }
+rollOverRecurringActivities();
 redrawAll();
 setInterval(checkForNotifications, 5000);
 document.addEventListener("visibilitychange", function() {
