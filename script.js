@@ -43,8 +43,15 @@ function normalizeActivity(raw) {
         medium: "Medium",
         high: "High"
     };
+    const validRepeats = {
+        none: "None",
+        daily: "Daily",
+        weekly: "Weekly",
+        monthly: "Monthly"
+    };
     const catKey = String(raw.category || "").trim().toLowerCase();
     const prioKey = String(raw.priority || "").trim().toLowerCase();
+    const repKey = String(raw.repeat || "").trim().toLowerCase();
 
     const reminderNum = Number(raw.reminderMinutes);
     return {
@@ -54,7 +61,7 @@ function normalizeActivity(raw) {
         category: validCategories[catKey] || "Personal",
         priority: validPriorities[prioKey] || "Medium",
         description: String(raw.description || ""),
-        repeat: String(raw.repeat || "None"),
+        repeat: validRepeats[repKey] || "None",
         reminderMinutes: Number.isFinite(reminderNum) && reminderNum >= 0 ? reminderNum : 0,
         subtasks: subtasks,
         isCompleted: Boolean(raw.isCompleted),
@@ -785,6 +792,7 @@ function rollOverRecurringActivities(now = new Date()) {
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
     let didRollOver = false;
+    const duplicatesToRemove = new Set();
 
     myActivities.forEach(function(activity) {
         const repeat = activity.repeat || "None";
@@ -806,6 +814,22 @@ function rollOverRecurringActivities(now = new Date()) {
         }
 
         if (nextDateString !== activity.date) {
+            const hasExistingOccurrence = myActivities.some(function(other) {
+                return other !== activity &&
+                    !duplicatesToRemove.has(other) &&
+                    !other.isCompleted &&
+                    other.name === activity.name &&
+                    other.date === nextDateString &&
+                    other.time === activity.time &&
+                    (other.repeat || "None") === repeat;
+            });
+
+            if (hasExistingOccurrence) {
+                duplicatesToRemove.add(activity);
+                didRollOver = true;
+                return;
+            }
+
             activity.date = nextDateString;
             if (Array.isArray(activity.subtasks)) {
                 activity.subtasks.forEach(function(s) { s.done = false; });
@@ -815,6 +839,13 @@ function rollOverRecurringActivities(now = new Date()) {
             didRollOver = true;
         }
     });
+
+    if (duplicatesToRemove.size > 0) {
+        myActivities = myActivities.filter(act => !duplicatesToRemove.has(act));
+        if (editingActivity && duplicatesToRemove.has(editingActivity)) {
+            resetEditState(true);
+        }
+    }
 
     if (didRollOver) {
         saveActivities();
@@ -877,7 +908,10 @@ function completeActivity(activity) {
 
 function reopenActivity(activity) {
     activity.isCompleted = false;
-    activity.notified = isActivityOverdue(activity);
+    rollOverRecurringActivities();
+    if (myActivities.includes(activity)) {
+        activity.notified = isActivityOverdue(activity);
+    }
     revertTodayStreakIfNeeded();
     saveActivities();
     redrawAll();
@@ -1464,6 +1498,7 @@ function importFromText(filename, text) {
         }
     });
 
+    rollOverRecurringActivities();
     saveActivities();
     redrawAll();
     showToast(addedCount > 0 ? `Imported ${addedCount} activities!` : "No new activities found to import.");
