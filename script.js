@@ -54,8 +54,7 @@ function normalizeActivity(raw) {
     const repKey = String(raw.repeat || "").trim().toLowerCase();
 
     const reminderNum = Number(raw.reminderMinutes);
-    const baseTime = raw.baseTime ? String(raw.baseTime).trim() : "";
-    const normalized = {
+    const activity = {
         name: name,
         date: date,
         time: String(raw.time || "").trim(),
@@ -68,10 +67,13 @@ function normalizeActivity(raw) {
         isCompleted: Boolean(raw.isCompleted),
         notified: Boolean(raw.notified)
     };
-    if (baseTime) {
-        normalized.baseTime = baseTime;
+    if (raw.completedDate) activity.completedDate = String(raw.completedDate);
+    if (raw.baseTime) activity.baseTime = String(raw.baseTime);
+    if (raw.baseDate) activity.baseDate = String(raw.baseDate);
+    if (Number.isFinite(Number(raw.baseReminderMinutes))) {
+        activity.baseReminderMinutes = Number(raw.baseReminderMinutes);
     }
-    return normalized;
+    return activity;
 }
 
 function saveActivities() {
@@ -293,13 +295,6 @@ function recordStreakCompletion() {
 
     const data = getStreakData();
     if (data.lastDate === todayStr) {
-        const currentTodayCount = typeof data.completedTodayCount === "number" ? data.completedTodayCount : 1;
-        try {
-            localStorage.setItem("akokoStreak", JSON.stringify({
-                ...data,
-                completedTodayCount: currentTodayCount + 1
-            }));
-        } catch (e) {}
         return;
     }
 
@@ -309,31 +304,27 @@ function recordStreakCompletion() {
             count: nextCount,
             lastDate: todayStr,
             prevCount: data.count || 0,
-            prevLastDate: data.lastDate || "",
-            completedTodayCount: 1
+            prevLastDate: data.lastDate || ""
         }));
     } catch (e) {}
 }
 
 function revertTodayStreakIfNeeded() {
     const todayStr = getTodayDateString();
-    const data = getStreakData();
-    if (data.lastDate !== todayStr) return;
+    const hasCompletedToday = myActivities.some(act =>
+        act.isCompleted && (act.completedDate ? act.completedDate === todayStr : act.date === todayStr)
+    );
+    if (hasCompletedToday) return;
 
-    const remaining = (typeof data.completedTodayCount === "number" ? data.completedTodayCount : 1) - 1;
-    try {
-        if (remaining > 0) {
-            localStorage.setItem("akokoStreak", JSON.stringify({
-                ...data,
-                completedTodayCount: remaining
-            }));
-        } else {
+    const data = getStreakData();
+    if (data.lastDate === todayStr) {
+        try {
             localStorage.setItem("akokoStreak", JSON.stringify({
                 count: typeof data.prevCount === "number" ? data.prevCount : 0,
                 lastDate: typeof data.prevLastDate === "string" ? data.prevLastDate : ""
             }));
-        }
-    } catch (e) {}
+        } catch (e) {}
+    }
 }
 
 // --- NOTIFICATION & 20-SECOND ALARM FUNCTIONS ---
@@ -676,7 +667,7 @@ function showDesktopNotification(title, body, tag) {
 
 function sendNotification(title, body, activity) {
     const idx = activity ? myActivities.indexOf(activity) : -1;
-    const tag = activity ? `akoko-${activity.date}-${activity.time}-${activity.name}-${idx}` : undefined;
+    const tag = activity ? `akoko-${idx}-${activity.date}-${activity.time}-${activity.name}` : undefined;
     showDesktopNotification(title, body, tag);
 }
 
@@ -819,28 +810,33 @@ function rollOverRecurringActivities(now = new Date()) {
             return;
         }
 
-        const parts = activity.date.split('-').map(Number);
+        const sourceDate = activity.baseDate || activity.date;
+        const sourceTime = activity.baseTime || activity.time;
+        const sourceReminder = typeof activity.baseReminderMinutes === "number"
+            ? activity.baseReminderMinutes
+            : (activity.reminderMinutes || 0);
+
+        const parts = sourceDate.split('-').map(Number);
         if (parts.length !== 3 || parts.some(isNaN)) return;
         const [y, m, d] = parts;
         const currentDateObj = new Date(y, m - 1, d);
 
         let steps = 0;
-        let nextDateString = activity.date;
+        let nextDateString = sourceDate;
         while (steps < 1000 && nextDateString < todayString) {
             advanceDateByRepeat(currentDateObj, repeat, d);
             nextDateString = formatDateString(currentDateObj);
             steps++;
         }
 
-        if (nextDateString !== activity.date) {
-            const scheduledTime = activity.baseTime || activity.time;
+        if (nextDateString !== activity.date || activity.baseTime) {
             const hasExistingOccurrence = myActivities.some(function(other) {
                 return other !== activity &&
                     !duplicatesToRemove.has(other) &&
                     !other.isCompleted &&
                     other.name === activity.name &&
                     other.date === nextDateString &&
-                    (other.baseTime || other.time) === scheduledTime &&
+                    other.time === sourceTime &&
                     (other.repeat || "None") === repeat;
             });
 
@@ -851,10 +847,11 @@ function rollOverRecurringActivities(now = new Date()) {
             }
 
             activity.date = nextDateString;
-            if (activity.baseTime) {
-                activity.time = activity.baseTime;
-                delete activity.baseTime;
-            }
+            activity.time = sourceTime;
+            activity.reminderMinutes = sourceReminder;
+            delete activity.baseDate;
+            delete activity.baseTime;
+            delete activity.baseReminderMinutes;
             if (Array.isArray(activity.subtasks)) {
                 activity.subtasks.forEach(function(s) { s.done = false; });
             }
@@ -880,17 +877,22 @@ function rollOverRecurringActivities(now = new Date()) {
 // Shared helper to complete single or recurring activities
 function completeActivity(activity) {
     const repeat = activity.repeat || "None";
+    const now = new Date();
+    const todayString = formatDateString(now);
     activity.isCompleted = true;
+    activity.completedDate = todayString;
     recordStreakCompletion();
 
     if (repeat !== "None") {
-        const [y, m, d] = activity.date.split('-').map(Number);
+        const baseDate = activity.baseDate || activity.date;
+        const baseTime = activity.baseTime || activity.time;
+        const baseReminder = typeof activity.baseReminderMinutes === "number"
+            ? activity.baseReminderMinutes
+            : (activity.reminderMinutes || 0);
+        const [y, m, d] = baseDate.split('-').map(Number);
         const currentDateObj = new Date(y, m - 1, d);
-        const now = new Date();
-        const todayString = formatDateString(now);
         const currentTime24 = getCurrentTime24(now);
-        const scheduledTime = activity.baseTime || activity.time;
-        const activityTime24 = scheduledTime ? convertTo24Hour(scheduledTime) : "";
+        const activityTime24 = baseTime ? convertTo24Hour(baseTime) : "";
 
         let steps = 0;
         let nextDateString = "";
@@ -906,12 +908,12 @@ function completeActivity(activity) {
         myActivities.push({
             name: activity.name,
             date: nextDateString,
-            time: scheduledTime,
+            time: baseTime,
             category: activity.category || "Personal",
             priority: activity.priority,
             description: activity.description,
             repeat: activity.repeat,
-            reminderMinutes: activity.reminderMinutes || 0,
+            reminderMinutes: baseReminder,
             subtasks: Array.isArray(activity.subtasks)
                 ? activity.subtasks.map(s => ({ text: s.text, done: false }))
                 : [],
@@ -933,6 +935,7 @@ function completeActivity(activity) {
 
 function reopenActivity(activity) {
     activity.isCompleted = false;
+    delete activity.completedDate;
     rollOverRecurringActivities();
     if (myActivities.includes(activity)) {
         activity.notified = isActivityOverdue(activity);
@@ -1065,6 +1068,14 @@ function snoozeActivity(minutes, targetActivity) {
     }
 
     stopAlarm(false);
+    if ((activity.repeat || "None") !== "None") {
+        if (!activity.baseDate) activity.baseDate = activity.date;
+        if (!activity.baseTime) activity.baseTime = activity.time;
+        if (typeof activity.baseReminderMinutes !== "number") {
+            activity.baseReminderMinutes = activity.reminderMinutes || 0;
+        }
+    }
+
     const snoozeUntil = new Date();
     snoozeUntil.setMinutes(snoozeUntil.getMinutes() + mins);
     
@@ -1073,9 +1084,6 @@ function snoozeActivity(minutes, targetActivity) {
     const newTime24 = newHours + ':' + newMinutes;
     const newTime12 = convertTo12Hour(newTime24);
     
-    if ((activity.repeat || "None") !== "None" && !activity.baseTime) {
-        activity.baseTime = activity.time;
-    }
     activity.date = formatDateString(snoozeUntil);
     activity.time = newTime12;
     activity.reminderMinutes = 0;
@@ -1510,7 +1518,7 @@ function importFromText(filename, text) {
     }
 
     const existingKeys = new Set(myActivities.map(a => `${a.name}|${a.date}|${a.time}`));
-    const importedActivities = [];
+    const newlyAdded = [];
 
     candidates.forEach(function(raw) {
         const normalized = normalizeActivity(raw);
@@ -1522,15 +1530,15 @@ function importFromText(filename, text) {
         if (!existingKeys.has(key)) {
             existingKeys.add(key);
             myActivities.push(normalized);
-            importedActivities.push(normalized);
+            newlyAdded.push(normalized);
         }
     });
 
     rollOverRecurringActivities();
-    const netAddedCount = importedActivities.filter(act => myActivities.includes(act)).length;
+    const addedCount = newlyAdded.filter(act => myActivities.includes(act)).length;
     saveActivities();
     redrawAll();
-    showToast(netAddedCount > 0 ? `Imported ${netAddedCount} activities!` : "No new activities found to import.");
+    showToast(addedCount > 0 ? `Imported ${addedCount} activities!` : "No new activities found to import.");
 }
 
 const exportBtn = document.getElementById("export-btn");
