@@ -484,9 +484,14 @@ if (enableNotificationsBtn) {
             showToast("Unblock notifications in your browser site settings.");
             return;
         }
+        const wasGranted = Notification.permission === "granted";
         requestNotificationPermission().then(function(perm) {
+            syncNotificationButton();
             if (perm === "granted") {
                 showToast("Notifications & alarm sound ready!");
+                if (wasGranted) {
+                    showDesktopNotification("🔔 akoko-daily", "Notifications are active on this device!", "akoko-test-notify");
+                }
                 checkForNotifications();
             } else {
                 showToast("Notification permission was not granted.");
@@ -794,6 +799,8 @@ function showDesktopNotification(title, body, tag) {
     const options = {
         body: body || "It's time for this activity!",
         icon: "favicon.ico",
+        badge: "favicon.ico",
+        vibrate: [250, 150, 250],
         requireInteraction: true
     };
     if (tag) {
@@ -801,13 +808,20 @@ function showDesktopNotification(title, body, tag) {
         options.renotify = true;
     }
 
-    if (swRegistration && swRegistration.active) {
-        swRegistration.showNotification(title, options).then(function() {
-            setTimeout(function() {
-                swRegistration.getNotifications(tag ? { tag: tag } : undefined).then(function(list) {
-                    list.forEach(function(n) { n.close(); });
-                }).catch(function() {});
-            }, NOTIFY_AUTO_CLOSE_MS);
+    if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
+        const regPromise = (swRegistration && swRegistration.active)
+            ? Promise.resolve(swRegistration)
+            : navigator.serviceWorker.ready;
+
+        regPromise.then(function(reg) {
+            swRegistration = reg;
+            return reg.showNotification(title, options).then(function() {
+                setTimeout(function() {
+                    reg.getNotifications(tag ? { tag: tag } : undefined).then(function(list) {
+                        list.forEach(function(n) { n.close(); });
+                    }).catch(function() {});
+                }, NOTIFY_AUTO_CLOSE_MS);
+            });
         }).catch(function() {
             showWindowNotificationFallback(title, options);
         });
