@@ -4,8 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>akoko-daily</title>
+    <meta name="theme-color" content="#7127f2">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="apple-touch-icon" href="icon.svg">
 </head>
 
 <body>
@@ -66,6 +71,7 @@
                     <option value="urgent">🚨 Urgent Beep</option>
                 </select>
                 <button type="button" id="test-alarm-btn" class="sidebar-action-btn accent">🔊 Test Alarm</button>
+                <button type="button" id="enable-notifications-btn" class="sidebar-action-btn secondary">🔔 Enable Notifications</button>
             </div>
 
             <div class="sidebar-data-group">
@@ -78,6 +84,9 @@
                 </button>
                 <button type="button" id="import-btn" class="sidebar-menu-btn">
                     <span>📤</span><span>Restore Backup</span>
+                </button>
+                <button type="button" id="install-app-btn" class="sidebar-menu-btn hidden">
+                    <span>📲</span><span>Install App</span>
                 </button>
                 <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
             </div>
@@ -133,9 +142,14 @@
         <!-- Main Layout: Form on Left, Lists/Calendar on Right -->
         <div class="main-layout">
             
-            <!-- LEFT: Sticky Form -->
-            <div class="form-column">
+            <!-- LEFT: Sticky Form (opens as drawer on mobile) -->
+            <div id="mobile-form-backdrop" class="mobile-form-backdrop"></div>
+            <div id="form-column" class="form-column">
                 <form id="activity-form">
+                    <div class="mobile-form-header">
+                        <strong id="mobile-form-title">New Activity</strong>
+                        <button type="button" id="mobile-form-close-btn" class="mobile-form-close-btn" aria-label="Close form">✕</button>
+                    </div>
                     <label for="activity">Activity:</label>
                     <input type="text" id="activity" required>
 
@@ -253,6 +267,8 @@
         </div>
 
     </div> <!-- End App Container -->
+
+    <button type="button" id="mobile-add-fab" class="mobile-add-fab" aria-label="Add activity" title="Add activity">+</button>
 
     <div id="toast-message" class="toast">Activity Added!</div>
     <script src="script.js"></script>

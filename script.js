@@ -154,6 +154,7 @@ function resetEditState(clearForm = false) {
 
 function cancelEditSession() {
     resetEditState(true);
+    closeMobileForm();
     redrawAll();
     showToast("Edit cancelled.");
 }
@@ -161,6 +162,86 @@ function cancelEditSession() {
 if (cancelEditBtn) {
     cancelEditBtn.addEventListener("click", cancelEditSession);
 }
+
+// --- MOBILE FORM DRAWER & PWA INSTALL ---
+const formColumnEl = document.getElementById("form-column");
+const mobileFormBackdrop = document.getElementById("mobile-form-backdrop");
+const mobileFormTitleEl = document.getElementById("mobile-form-title");
+const mobileFormCloseBtn = document.getElementById("mobile-form-close-btn");
+const mobileAddFab = document.getElementById("mobile-add-fab");
+
+function openMobileForm(titleText) {
+    if (mobileFormTitleEl && titleText) {
+        mobileFormTitleEl.textContent = titleText;
+    }
+    if (window.innerWidth <= 820) {
+        if (formColumnEl) formColumnEl.classList.add("mobile-open");
+        if (mobileFormBackdrop) mobileFormBackdrop.classList.add("open");
+    }
+}
+
+function closeMobileForm() {
+    if (formColumnEl) formColumnEl.classList.remove("mobile-open");
+    if (mobileFormBackdrop) mobileFormBackdrop.classList.remove("open");
+}
+
+if (mobileAddFab) {
+    mobileAddFab.addEventListener("click", function() {
+        resetEditState(true);
+        openMobileForm("New Activity");
+        if (activityInput) activityInput.focus();
+    });
+}
+if (mobileFormCloseBtn) {
+    mobileFormCloseBtn.addEventListener("click", function() {
+        if (editingActivity) {
+            cancelEditSession();
+        } else {
+            closeMobileForm();
+        }
+    });
+}
+if (mobileFormBackdrop) {
+    mobileFormBackdrop.addEventListener("click", function() {
+        if (editingActivity) {
+            cancelEditSession();
+        } else {
+            closeMobileForm();
+        }
+    });
+}
+
+let deferredInstallPrompt = null;
+const installAppBtn = document.getElementById("install-app-btn");
+
+window.addEventListener("beforeinstallprompt", function(event) {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installAppBtn) {
+        installAppBtn.classList.remove("hidden");
+    }
+});
+
+window.addEventListener("appinstalled", function() {
+    deferredInstallPrompt = null;
+    if (installAppBtn) {
+        installAppBtn.classList.add("hidden");
+    }
+    showToast("akoko-daily installed!");
+});
+
+if (installAppBtn) {
+    installAppBtn.addEventListener("click", function() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.finally(function() {
+            deferredInstallPrompt = null;
+            installAppBtn.classList.add("hidden");
+            closeSidePanel();
+        });
+    });
+}
+
 document.addEventListener("keydown", function(event) {
     if (event.key !== "Escape") return;
     const confirmOpen = document.getElementById("confirm-modal") && !document.getElementById("confirm-modal").classList.contains("hidden");
@@ -172,6 +253,10 @@ document.addEventListener("keydown", function(event) {
     const snoozeOpen = document.getElementById("snooze-modal") && !document.getElementById("snooze-modal").classList.contains("hidden");
     if (!snoozeOpen && editingActivity) {
         cancelEditSession();
+        return;
+    }
+    if (!snoozeOpen && formColumnEl && formColumnEl.classList.contains("mobile-open")) {
+        closeMobileForm();
     }
 });
 
@@ -328,26 +413,86 @@ function revertTodayStreakIfNeeded() {
 }
 
 // --- NOTIFICATION & 20-SECOND ALARM FUNCTIONS ---
+const enableNotificationsBtn = document.getElementById("enable-notifications-btn");
+
+function syncNotificationButton() {
+    if (!enableNotificationsBtn) return;
+    enableNotificationsBtn.classList.remove("enabled");
+
+    if (!("Notification" in window)) {
+        enableNotificationsBtn.textContent = "ℹ️ Notifications Unsupported";
+        return;
+    }
+    if (window.location.protocol === "file:") {
+        enableNotificationsBtn.textContent = "ℹ️ Open via HTTPS for Pop-ups";
+        return;
+    }
+    if (Notification.permission === "granted") {
+        enableNotificationsBtn.textContent = "✅ Notifications Enabled";
+        enableNotificationsBtn.classList.add("enabled");
+    } else if (Notification.permission === "denied") {
+        enableNotificationsBtn.textContent = "🚫 Notifications Blocked";
+    } else {
+        enableNotificationsBtn.textContent = "🔔 Enable Notifications";
+    }
+}
+
 function requestNotificationPermission() {
     if (!("Notification" in window)) {
+        syncNotificationButton();
         return Promise.resolve("unsupported");
     }
     if (window.location.protocol === "file:" && Notification.permission !== "granted") {
+        syncNotificationButton();
         return Promise.resolve(Notification.permission);
     }
     if (Notification.permission !== "default") {
+        syncNotificationButton();
         return Promise.resolve(Notification.permission);
     }
 
     try {
-        return Promise.resolve(Notification.requestPermission()).catch(function(error) {
+        return Promise.resolve(Notification.requestPermission()).then(function(perm) {
+            syncNotificationButton();
+            return perm;
+        }).catch(function(error) {
             console.log("Permission request failed:", error);
+            syncNotificationButton();
             return "denied";
         });
     } catch (error) {
         console.log("Permission request failed:", error);
+        syncNotificationButton();
         return Promise.resolve("denied");
     }
+}
+
+syncNotificationButton();
+
+if (enableNotificationsBtn) {
+    enableNotificationsBtn.addEventListener("click", function() {
+        unlockAudio();
+        if (!("Notification" in window)) {
+            showToast("Browser notifications are not supported here.");
+            return;
+        }
+        if (window.location.protocol === "file:") {
+            showToast("Open via HTTPS or localhost to enable notifications.");
+            return;
+        }
+        if (Notification.permission === "denied") {
+            showToast("Unblock notifications in your browser site settings.");
+            return;
+        }
+        requestNotificationPermission().then(function(perm) {
+            if (perm === "granted") {
+                showToast("Notifications & alarm sound ready!");
+                checkForNotifications();
+            } else {
+                showToast("Notification permission was not granted.");
+            }
+        });
+    });
 }
 
 if ("Notification" in window && Notification.permission === "default" && window.location.protocol !== "file:") {
@@ -563,6 +708,9 @@ function stopAlarm(autoStopped = false) {
         } catch (e) {}
     });
     activeAlarmOscillators = [];
+    if ("vibrate" in navigator) {
+        try { navigator.vibrate(0); } catch (e) {}
+    }
 
     if (wasRinging && !wasTesting) {
         updateAlarmUI(autoStopped ? "🔕 Alarm stopped after 20 seconds." : "🔕 Alarm stopped.");
@@ -576,6 +724,9 @@ function startAlarm(isTest = false) {
     isAlarmRinging = true;
     isTestingAlarm = Boolean(isTest);
     alarmStartTime = Date.now();
+    if ("vibrate" in navigator) {
+        try { navigator.vibrate([250, 150, 250, 150, 250]); } catch (e) {}
+    }
     updateAlarmUI();
     playAlarmRingCycle();
     alarmInterval = setInterval(playAlarmRingCycle, 1000);
@@ -1593,6 +1744,7 @@ function populateFormForEdit(activity, isOverdue = false) {
     submitBtn.style.color = "#2d3436";
 
     redrawAll();
+    openMobileForm(isOverdue ? "Reschedule Activity" : "Edit Activity");
     const formColumn = activityForm.closest(".form-column");
     if (formColumn) {
         formColumn.scrollTop = 0;
@@ -1805,6 +1957,7 @@ activityForm.addEventListener("submit", function (event) {
         activityForm.reset();
         draftSubtasks = [];
         renderDraftSubtasks();
+        closeMobileForm();
     };
 
     const now = new Date();
