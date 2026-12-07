@@ -1,5 +1,6 @@
 let myActivities = [];
 let editingActivity = null;
+let isReopeningActivity = false;
 let activeDueActivities = [];
 let toastTimer = null;
 let lastCheckedMinute = "";
@@ -134,8 +135,10 @@ if (subtaskInput) {
 
 function resetEditState(clearForm = false) {
     editingActivity = null;
+    isReopeningActivity = false;
     if (cancelEditBtn) {
         cancelEditBtn.classList.add("hidden");
+        cancelEditBtn.textContent = "Cancel Edit";
     }
     if (activityForm) {
         const submitBtn = activityForm.querySelector("button[type='submit']");
@@ -1098,17 +1101,8 @@ function completeActivity(activity) {
     redrawAll();
 }
 
-function reopenActivity(activity) {
-    activity.isCompleted = false;
-    delete activity.completedDate;
-    rollOverRecurringActivities();
-    if (myActivities.includes(activity)) {
-        activity.notified = isActivityOverdue(activity);
-    }
-    revertTodayStreakIfNeeded();
-    saveActivities();
-    redrawAll();
-    showToast("Activity reopened!");
+function startReopenActivity(activity) {
+    populateFormForEdit(activity, false, true);
 }
 
 let pendingConfirmAction = null;
@@ -1731,16 +1725,33 @@ if (importBtn && importFileInput) {
     });
 }
 
-function populateFormForEdit(activity, isOverdue = false) {
+function populateFormForEdit(activity, isOverdue = false, isReopen = false) {
+    const now = new Date();
+    const todayString = formatDateString(now);
+    const currentTime24 = getCurrentTime24(now);
+    let prefillDate = activity.date;
+    let prefillTime24 = convert12HourToInputTime(activity.time);
+
+    if (isReopen) {
+        // Default reopened activities to Today with an upcoming time so saving moves them to Today's section
+        prefillDate = todayString;
+        if (!prefillTime24 || prefillTime24 <= currentTime24) {
+            const future = new Date(now.getTime() + 60 * 60 * 1000);
+            prefillTime24 = formatDateString(future) === todayString
+                ? getCurrentTime24(future)
+                : "23:59";
+        }
+    }
+
     document.getElementById("activity").value = activity.name;
-    document.getElementById("activity-date").value = activity.date;
-    document.getElementById("activity-time").value = convert12HourToInputTime(activity.time);
+    document.getElementById("activity-date").value = prefillDate;
+    document.getElementById("activity-time").value = prefillTime24;
     document.getElementById("activity-description").value = activity.description || "";
     const catEl = document.getElementById("category");
     if (catEl) catEl.value = activity.category || "Personal";
     const remEl = document.getElementById("reminder-offset");
     if (remEl) remEl.value = String(activity.reminderMinutes || 0);
-    document.getElementById("priority").value = activity.priority;
+    document.getElementById("priority").value = activity.priority || "Medium";
     document.getElementById("repeat").value = activity.repeat || "None";
 
     draftSubtasks = Array.isArray(activity.subtasks)
@@ -1749,21 +1760,32 @@ function populateFormForEdit(activity, isOverdue = false) {
     renderDraftSubtasks();
 
     editingActivity = activity;
+    isReopeningActivity = Boolean(isReopen);
     if (cancelEditBtn) {
         cancelEditBtn.classList.remove("hidden");
+        cancelEditBtn.textContent = isReopen ? "Cancel Reopen" : "Cancel Edit";
     }
     const submitBtn = activityForm.querySelector("button[type='submit']");
-    submitBtn.textContent = isOverdue ? "Reschedule Activity" : "Update Activity";
-    submitBtn.style.backgroundColor = isOverdue ? "#e67e22" : "#fdcb6e";
-    submitBtn.style.color = "#2d3436";
+    if (isReopen) {
+        submitBtn.textContent = "Update & Reopen";
+        submitBtn.style.backgroundColor = "#6c5ce7";
+        submitBtn.style.color = "#ffffff";
+    } else {
+        submitBtn.textContent = isOverdue ? "Reschedule Activity" : "Update Activity";
+        submitBtn.style.backgroundColor = isOverdue ? "#e67e22" : "#fdcb6e";
+        submitBtn.style.color = "#2d3436";
+    }
 
     redrawAll();
-    openMobileForm(isOverdue ? "Reschedule Activity" : "Edit Activity");
+    openMobileForm(isReopen ? "Reopen Activity" : (isOverdue ? "Reschedule Activity" : "Edit Activity"));
     const formColumn = activityForm.closest(".form-column");
     if (formColumn) {
         formColumn.scrollTop = 0;
     }
     activityForm.scrollIntoView({ behavior: "smooth" });
+    if (activityInput) {
+        activityInput.focus({ preventScroll: true });
+    }
 }
 
 function drawActivity(activity, targetListId, isOverdue = false) {
@@ -1886,20 +1908,22 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     const buttonContainer = document.createElement("div");
     buttonContainer.className = "activity-buttons";
     
-    const editBtn = document.createElement("button");
     const isCurrentlyEditing = editingActivity === activity;
-    editBtn.textContent = isCurrentlyEditing
-        ? (isOverdue ? "Cancel Reschedule" : "Cancel Edit")
-        : (isOverdue ? "Reschedule" : "Edit");
-    editBtn.className = isOverdue ? "reschedule-btn" : "edit-btn";
-    editBtn.addEventListener("click", function() {
-        if (editingActivity === activity) {
-            cancelEditSession();
-        } else {
-            populateFormForEdit(activity, isOverdue);
-        }
-    });
-    buttonContainer.appendChild(editBtn);
+    if (!isCompleted) {
+        const editBtn = document.createElement("button");
+        editBtn.textContent = isCurrentlyEditing
+            ? (isOverdue ? "Cancel Reschedule" : "Cancel Edit")
+            : (isOverdue ? "Reschedule" : "Edit");
+        editBtn.className = isOverdue ? "reschedule-btn" : "edit-btn";
+        editBtn.addEventListener("click", function() {
+            if (editingActivity === activity) {
+                cancelEditSession();
+            } else {
+                populateFormForEdit(activity, isOverdue, false);
+            }
+        });
+        buttonContainer.appendChild(editBtn);
+    }
 
     const deleteBtn = document.createElement("button");
     deleteBtn.textContent = "Delete";
@@ -1919,10 +1943,14 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         buttonContainer.appendChild(doneBtn);
     } else {
         const reopenBtn = document.createElement("button");
-        reopenBtn.textContent = "↩️ Reopen";
+        reopenBtn.textContent = isCurrentlyEditing ? "Cancel Reopen" : "↩️ Reopen";
         reopenBtn.className = "reopen-btn";
         reopenBtn.addEventListener("click", function() {
-            reopenActivity(activity);
+            if (editingActivity === activity) {
+                cancelEditSession();
+            } else {
+                startReopenActivity(activity);
+            }
         });
         buttonContainer.appendChild(reopenBtn);
     }
@@ -1982,17 +2010,27 @@ activityForm.addEventListener("submit", function (event) {
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
     if (editingIndex !== -1) {
         const originalActivity = myActivities[editingIndex];
+        const wasReopen = isReopeningActivity || originalActivity.isCompleted;
         myActivities[editingIndex] = {
             name: activityName, date: activityDate, time: activityTime,
             category: activityCategory, priority: activityPriority,
             description: activityDescription, repeat: activityRepeat,
             reminderMinutes: activityReminderMinutes,
             subtasks: subtasksCopy,
-            isCompleted: originalActivity.isCompleted,
+            isCompleted: wasReopen ? false : originalActivity.isCompleted,
             notified: isPastDateTime
         };
+        if (wasReopen) {
+            revertTodayStreakIfNeeded();
+        }
         resetEditState(false);
-        showToast("Activity updated successfully!");
+        showToast(
+            wasReopen
+                ? (activityDate === todayString && !isPastDateTime
+                    ? "Activity reopened and moved to Today!"
+                    : "Activity reopened and updated!")
+                : "Activity updated successfully!"
+        );
         finalizeFormSubmit();
     } else {
         if (editingActivity) {
