@@ -13,6 +13,10 @@ const activityInput = document.getElementById("activity");
 const activityDateInput = document.getElementById("activity-date");
 const activityEndDateInput = document.getElementById("activity-end-date");
 const durationPreviewEl = document.getElementById("duration-preview");
+const activityTimeInput = document.getElementById("activity-time");
+const timeFieldGroup = document.getElementById("time-field-group");
+const reminderFieldGroup = document.getElementById("reminder-field-group");
+const checklistTimeNoteEl = document.getElementById("checklist-time-note");
 const activityForm = document.getElementById("activity-form");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
 const subtaskInput = document.getElementById("subtask-input");
@@ -178,8 +182,31 @@ function saveActivities() {
     }
 }
 
+function hasChecklistInput() {
+    return draftSubtasks.length > 0 || Boolean(subtaskInput && subtaskInput.value.trim());
+}
+
+function syncChecklistTimeFields() {
+    const isChecklist = hasChecklistInput();
+    if (timeFieldGroup) {
+        timeFieldGroup.classList.toggle("hidden", isChecklist);
+    }
+    if (reminderFieldGroup) {
+        reminderFieldGroup.classList.toggle("hidden", isChecklist);
+    }
+    if (checklistTimeNoteEl) {
+        checklistTimeNoteEl.classList.toggle("hidden", !isChecklist);
+    }
+    if (activityTimeInput) {
+        activityTimeInput.required = !isChecklist;
+    }
+}
+
 function renderDraftSubtasks() {
-    if (!formSubtasksList) return;
+    if (!formSubtasksList) {
+        syncChecklistTimeFields();
+        return;
+    }
     formSubtasksList.innerHTML = "";
     draftSubtasks.forEach(function(step, index) {
         const li = document.createElement("li");
@@ -202,6 +229,7 @@ function renderDraftSubtasks() {
         li.appendChild(removeBtn);
         formSubtasksList.appendChild(li);
     });
+    syncChecklistTimeFields();
 }
 
 function addDraftSubtask() {
@@ -218,6 +246,7 @@ if (addSubtaskBtn) {
     addSubtaskBtn.addEventListener("click", addDraftSubtask);
 }
 if (subtaskInput) {
+    subtaskInput.addEventListener("input", syncChecklistTimeFields);
     subtaskInput.addEventListener("keydown", function(event) {
         if (event.key === "Enter") {
             event.preventDefault();
@@ -225,6 +254,7 @@ if (subtaskInput) {
         }
     });
 }
+syncChecklistTimeFields();
 
 function resetEditState(clearForm = false) {
     editingActivity = null;
@@ -937,7 +967,7 @@ function getReminderTag(activity) {
 function buildPushReminders() {
     const reminders = [];
     myActivities.forEach(function(activity) {
-        if (activity.isCompleted || activity.notified || !activity.time) return;
+        if (activity.isCompleted || activity.notified || !activity.time || (Array.isArray(activity.subtasks) && activity.subtasks.length > 0)) return;
         const dueDt = getActivityDateTime(activity);
         if (!dueDt) return;
 
@@ -1666,7 +1696,7 @@ function checkForNotifications() {
     let didNotify = false;
 
     myActivities.forEach(function(activity) {
-        if (activity.isCompleted || activity.notified || !activity.time) return;
+        if (activity.isCompleted || activity.notified || !activity.time || (Array.isArray(activity.subtasks) && activity.subtasks.length > 0)) return;
 
         const dueDt = getActivityDateTime(activity);
         if (!dueDt) return;
@@ -1723,7 +1753,7 @@ function isActivityOverdue(activity, now = new Date()) {
     const dueDate = getEffectiveEndDate(activity);
     if (dueDate < todayString) return true;
     if (dueDate > todayString) return false;
-    if (!activity.time) return false;
+    if (!activity.time || (Array.isArray(activity.subtasks) && activity.subtasks.length > 0)) return false;
     return convertTo24Hour(activity.time) < getCurrentTime24(now);
 }
 
@@ -2123,16 +2153,18 @@ function populateFormForEdit(activity, isOverdue = false, isReopen = false) {
     const now = new Date();
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
+    const rawSubtasks = Array.isArray(activity.subtasks) ? activity.subtasks : [];
+    const isChecklistActivity = rawSubtasks.length > 0;
     let prefillDate = activity.date;
     let prefillEndDate = activity.endDate && activity.endDate > activity.date ? activity.endDate : "";
-    let prefillTime24 = convert12HourToInputTime(activity.time);
+    let prefillTime24 = isChecklistActivity ? "" : convert12HourToInputTime(activity.time);
 
     if (isReopen) {
-        // Default reopened activities to Today with an upcoming time so saving moves them to Today's section
+        // Default reopened activities to Today with an upcoming time (for timed tasks) so saving moves them to Today's section
         const spanDays = prefillEndDate ? Math.max(0, getDateSpanDays(activity.date, prefillEndDate)) : 0;
         prefillDate = todayString;
         prefillEndDate = spanDays > 0 ? addDaysToDateString(todayString, spanDays) : "";
-        if (!prefillTime24 || prefillTime24 <= currentTime24) {
+        if (!isChecklistActivity && (!prefillTime24 || prefillTime24 <= currentTime24)) {
             const future = new Date(now.getTime() + 60 * 60 * 1000);
             prefillTime24 = formatDateString(future) === todayString
                 ? getCurrentTime24(future)
@@ -2155,7 +2187,6 @@ function populateFormForEdit(activity, isOverdue = false, isReopen = false) {
     document.getElementById("priority").value = activity.priority || "Medium";
     document.getElementById("repeat").value = activity.repeat || "None";
 
-    const rawSubtasks = Array.isArray(activity.subtasks) ? activity.subtasks : [];
     const resetSubtaskChecks = isReopen && rawSubtasks.length > 0 && rawSubtasks.every(s => s.done);
     draftSubtasks = rawSubtasks.map(s => ({ text: s.text, done: resetSubtaskChecks ? false : Boolean(s.done) }));
     renderDraftSubtasks();
@@ -2236,10 +2267,11 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     details.className = "activity-details";
     const dateSpan = document.createElement("span");
     const hasDuration = Boolean(activity.endDate && activity.endDate > date);
+    const displayTime = subtasks.length > 0 ? "" : time;
     if (hasDuration) {
-        dateSpan.textContent = time ? `📅 ${date} → ${activity.endDate} at ${time}` : `📅 ${date} → ${activity.endDate}`;
+        dateSpan.textContent = displayTime ? `📅 ${date} → ${activity.endDate} at ${displayTime}` : `📅 ${date} → ${activity.endDate}`;
     } else {
-        dateSpan.textContent = time ? `📅 ${date} at ${time}` : `📅 ${date}`;
+        dateSpan.textContent = displayTime ? `📅 ${date} at ${displayTime}` : `📅 ${date}`;
     }
     details.appendChild(dateSpan);
 
@@ -2260,7 +2292,7 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         details.appendChild(repeatBadge);
     }
 
-    if (reminderMinutes > 0 && !isCompleted) {
+    if (reminderMinutes > 0 && !isCompleted && subtasks.length === 0) {
         const remBadge = document.createElement("span");
         remBadge.className = "priority-badge";
         remBadge.style.backgroundColor = "#0984e3";
@@ -2394,10 +2426,22 @@ activityForm.addEventListener("submit", function (event) {
 
     const activityDateInputVal = document.getElementById("activity-date").value;
     const activityEndDateInputVal = activityEndDateInput ? activityEndDateInput.value : "";
-    const time24Hour = document.getElementById("activity-time").value;
+    const time24Hour = activityTimeInput ? activityTimeInput.value : "";
     const activityPriority = document.getElementById("priority").value;
-    if (!activityDateInputVal || !time24Hour || !activityPriority) {
-        showToast("Please fill in Activity, Date, Time, and Priority!");
+
+    if (subtaskInput && subtaskInput.value.trim()) {
+        draftSubtasks.push({ text: subtaskInput.value.trim(), done: false });
+        subtaskInput.value = "";
+    }
+    const subtasksCopy = draftSubtasks.map(s => ({ text: s.text, done: Boolean(s.done) }));
+    const isChecklist = subtasksCopy.length > 0;
+
+    if (!activityDateInputVal || (!isChecklist && !time24Hour) || !activityPriority) {
+        showToast(
+            isChecklist
+                ? "Please fill in Activity, Start Date, and Priority!"
+                : "Please fill in Activity, Date, Time, and Priority!"
+        );
         return;
     }
 
@@ -2412,21 +2456,16 @@ activityForm.addEventListener("submit", function (event) {
         ? activityEndDateInputVal
         : "";
     const effectiveEndDate = activityEndDate || activityDate;
-    const activityTime = convertTo12Hour(time24Hour); 
+    const activityTime = isChecklist ? "" : convertTo12Hour(time24Hour); 
     const activityDescription = document.getElementById("activity-description").value;
     const activityCategory = document.getElementById("category").value || "Personal";
     const activityRepeat = document.getElementById("repeat").value;
-    const activityReminderMinutes = parseInt(document.getElementById("reminder-offset").value, 10) || 0;
-    if (subtaskInput && subtaskInput.value.trim()) {
-        draftSubtasks.push({ text: subtaskInput.value.trim(), done: false });
-        subtaskInput.value = "";
-    }
-    const subtasksCopy = draftSubtasks.map(s => ({ text: s.text, done: Boolean(s.done) }));
+    const activityReminderMinutes = isChecklist ? 0 : (parseInt(document.getElementById("reminder-offset").value, 10) || 0);
 
     const finalizeFormSubmit = () => {
         saveActivities();
         redrawAll();
-        if (time24Hour) {
+        if (!isChecklist && time24Hour) {
             requestNotificationPermission().then(checkForNotifications);
         }
         activityForm.reset();
@@ -2440,7 +2479,9 @@ activityForm.addEventListener("submit", function (event) {
     const now = new Date();
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
-    const isPastDateTime = effectiveEndDate < todayString || (effectiveEndDate === todayString && time24Hour < currentTime24);
+    const isPastDateTime = isChecklist
+        ? effectiveEndDate < todayString
+        : (effectiveEndDate < todayString || (effectiveEndDate === todayString && time24Hour < currentTime24));
 
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
     if (editingIndex !== -1) {

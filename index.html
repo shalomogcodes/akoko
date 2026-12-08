@@ -160,8 +160,11 @@
                     <input type="date" id="activity-end-date" aria-label="End date for multi-day duration">
                     <div id="duration-preview" class="duration-preview hidden"></div>
 
-                    <label for="activity-time">Time:</label>
-                    <input type="time" id="activity-time" required>
+                    <div id="time-field-group">
+                        <label for="activity-time">Time:</label>
+                        <input type="time" id="activity-time" required>
+                    </div>
+                    <div id="checklist-time-note" class="checklist-time-note hidden">☑️ Checklist activity: tracked by Start/End Date &amp; steps — Time is not required.</div>
 
                     <label for="activity-description">Description:</label>
                     <textarea id="activity-description"></textarea>
@@ -183,13 +186,15 @@
                         <option value="Monthly">Monthly</option>
                     </select>
 
-                    <label for="reminder-offset">Reminder:</label>
-                    <select id="reminder-offset">
-                        <option value="0">At activity time</option>
-                        <option value="10">10 min before</option>
-                        <option value="30">30 min before</option>
-                        <option value="60">1 hour before</option>
-                    </select>
+                    <div id="reminder-field-group">
+                        <label for="reminder-offset">Reminder:</label>
+                        <select id="reminder-offset">
+                            <option value="0">At activity time</option>
+                            <option value="10">10 min before</option>
+                            <option value="30">30 min before</option>
+                            <option value="60">1 hour before</option>
+                        </select>
+                    </div>
 
                     <label for="priority">Priority:</label>
                     <select id="priority" required>
