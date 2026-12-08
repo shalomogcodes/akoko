@@ -1243,6 +1243,10 @@ function renderDueModalCards() {
         doneBtn.type = "button";
         doneBtn.className = "done-btn-modal";
         doneBtn.textContent = "Mark as Done";
+        if (hasIncompleteChecklist(activity)) {
+            doneBtn.disabled = true;
+            doneBtn.title = "Complete all checklist items first";
+        }
         doneBtn.addEventListener("click", function() {
             markActivityDone(activity);
         });
@@ -1374,8 +1378,21 @@ function rollOverRecurringActivities(now = new Date()) {
     return didRollOver;
 }
 
+function hasIncompleteChecklist(activity) {
+    return Boolean(
+        activity &&
+        Array.isArray(activity.subtasks) &&
+        activity.subtasks.length > 0 &&
+        activity.subtasks.some(s => !s.done)
+    );
+}
+
 // Shared helper to complete single or recurring activities
 function completeActivity(activity, customToastMessage = "") {
+    if (hasIncompleteChecklist(activity)) {
+        showToast("Complete all checklist steps before marking this activity as done!");
+        return;
+    }
     const repeat = activity.repeat || "None";
     const now = new Date();
     const todayString = formatDateString(now);
@@ -1534,6 +1551,10 @@ function confirmDeleteActivity(activity) {
 }
 
 function confirmDoneActivity(activity, onConfirmed) {
+    if (hasIncompleteChecklist(activity)) {
+        showToast("Complete all checklist steps before marking this activity as done!");
+        return;
+    }
     const repeat = activity.repeat || "None";
     const repeatNote = repeat !== "None"
         ? ` Next ${repeat.toLowerCase()} occurrence will be scheduled automatically.`
@@ -2334,6 +2355,10 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         const doneBtn = document.createElement("button");
         doneBtn.textContent = "Done";
         doneBtn.className = "done-btn";
+        if (hasIncompleteChecklist(activity)) {
+            doneBtn.disabled = true;
+            doneBtn.title = "Complete all checklist items first";
+        }
         doneBtn.addEventListener("click", function() {
             confirmDoneActivity(activity);
         });
