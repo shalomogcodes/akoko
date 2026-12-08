@@ -153,8 +153,12 @@
                     <label for="activity">Activity:</label>
                     <input type="text" id="activity" required>
 
-                    <label for="activity-date">Date:</label>
+                    <label for="activity-date">Start Date:</label>
                     <input type="date" id="activity-date" required>
+
+                    <label for="activity-end-date">End Date <span class="label-hint">(optional duration)</span>:</label>
+                    <input type="date" id="activity-end-date" aria-label="End date for multi-day duration">
+                    <div id="duration-preview" class="duration-preview hidden"></div>
 
                     <label for="activity-time">Time:</label>
                     <input type="time" id="activity-time" required>

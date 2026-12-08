@@ -11,11 +11,96 @@ intro.textContent = "Daily Moves: Mapped and Planned.";
 
 const activityInput = document.getElementById("activity");
 const activityDateInput = document.getElementById("activity-date");
+const activityEndDateInput = document.getElementById("activity-end-date");
+const durationPreviewEl = document.getElementById("duration-preview");
 const activityForm = document.getElementById("activity-form");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
 const subtaskInput = document.getElementById("subtask-input");
 const addSubtaskBtn = document.getElementById("add-subtask-btn");
 const formSubtasksList = document.getElementById("form-subtasks-list");
+
+function parseDateParts(dateStr) {
+    if (!dateStr || typeof dateStr !== "string") return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+    if (!match) return null;
+    const y = Number(match[1]);
+    const m = Number(match[2]);
+    const d = Number(match[3]);
+    if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    return [y, m, d];
+}
+
+function getDateSpanDays(startDateStr, endDateStr) {
+    const s = parseDateParts(startDateStr);
+    const e = parseDateParts(endDateStr);
+    if (!s || !e) return 0;
+    return Math.round((Date.UTC(e[0], e[1] - 1, e[2]) - Date.UTC(s[0], s[1] - 1, s[2])) / 86400000);
+}
+
+function addDaysToDateString(dateStr, days) {
+    const p = parseDateParts(dateStr);
+    if (!p) return dateStr;
+    const dt = new Date(Date.UTC(p[0], p[1] - 1, p[2] + days));
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(dt.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function getEffectiveEndDate(activity) {
+    if (!activity || !activity.date) return "";
+    return activity.endDate && activity.endDate > activity.date
+        ? activity.endDate
+        : activity.date;
+}
+
+function updateDurationPreview() {
+    if (!durationPreviewEl) return;
+    const startVal = activityDateInput ? activityDateInput.value : "";
+    const endVal = activityEndDateInput ? activityEndDateInput.value : "";
+
+    if (activityEndDateInput) {
+        activityEndDateInput.min = startVal || "";
+    }
+
+    if (!endVal) {
+        durationPreviewEl.textContent = "";
+        durationPreviewEl.classList.add("hidden");
+        durationPreviewEl.classList.remove("error");
+        return;
+    }
+
+    if (startVal && endVal < startVal) {
+        durationPreviewEl.textContent = "⚠️ End date must be on or after the start date.";
+        durationPreviewEl.classList.remove("hidden");
+        durationPreviewEl.classList.add("error");
+        return;
+    }
+
+    if (!startVal) {
+        durationPreviewEl.textContent = `⏳ Ends on ${endVal}`;
+        durationPreviewEl.classList.remove("hidden", "error");
+        return;
+    }
+
+    const spanDays = getDateSpanDays(startVal, endVal);
+    if (spanDays === 0) {
+        durationPreviewEl.textContent = "📅 Single-day task (same start & end date)";
+    } else {
+        const dayWord = spanDays === 1 ? "day" : "days";
+        durationPreviewEl.textContent = `⏳ Duration: ${spanDays} ${dayWord} (${startVal} → ${endVal})`;
+    }
+    durationPreviewEl.classList.remove("hidden", "error");
+}
+
+if (activityDateInput) {
+    activityDateInput.addEventListener("change", updateDurationPreview);
+    activityDateInput.addEventListener("input", updateDurationPreview);
+}
+if (activityEndDateInput) {
+    activityEndDateInput.addEventListener("change", updateDurationPreview);
+    activityEndDateInput.addEventListener("input", updateDurationPreview);
+}
 
 function normalizeActivity(raw) {
     if (!raw || typeof raw !== "object") return null;
@@ -54,6 +139,9 @@ function normalizeActivity(raw) {
     const prioKey = String(raw.priority || "").trim().toLowerCase();
     const repKey = String(raw.repeat || "").trim().toLowerCase();
 
+    const rawEndDate = String(raw.endDate || "").trim();
+    const validEndDate = parseDateParts(rawEndDate) && rawEndDate > date ? rawEndDate : "";
+
     const reminderNum = Number(raw.reminderMinutes);
     const activity = {
         name: name,
@@ -68,9 +156,11 @@ function normalizeActivity(raw) {
         isCompleted: Boolean(raw.isCompleted),
         notified: Boolean(raw.notified)
     };
+    if (validEndDate) activity.endDate = validEndDate;
     if (raw.completedDate) activity.completedDate = String(raw.completedDate);
     if (raw.baseTime) activity.baseTime = String(raw.baseTime);
     if (raw.baseDate) activity.baseDate = String(raw.baseDate);
+    if (raw.baseEndDate) activity.baseEndDate = String(raw.baseEndDate);
     if (Number.isFinite(Number(raw.baseReminderMinutes))) {
         activity.baseReminderMinutes = Number(raw.baseReminderMinutes);
     }
@@ -154,6 +244,8 @@ function resetEditState(clearForm = false) {
             activityForm.reset();
             draftSubtasks = [];
             renderDraftSubtasks();
+            if (activityEndDateInput) activityEndDateInput.min = "";
+            updateDurationPreview();
         }
     }
 }
@@ -838,7 +930,8 @@ function urlBase64ToUint8Array(base64String) {
 
 function getReminderTag(activity) {
     const offset = activity.reminderMinutes || 0;
-    return `akoko-${activity.date}-${activity.time}-${offset}-${activity.name}`;
+    const dueDateStr = getEffectiveEndDate(activity);
+    return `akoko-${dueDateStr}-${activity.time}-${offset}-${activity.name}`;
 }
 
 function buildPushReminders() {
@@ -850,13 +943,14 @@ function buildPushReminders() {
 
         const offset = activity.reminderMinutes || 0;
         const triggerAt = dueDt.getTime() - offset * 60000;
-        const id = `${activity.date}|${activity.time}|${offset}|${activity.name}`;
+        const dueDateStr = getEffectiveEndDate(activity);
+        const id = `${dueDateStr}|${activity.time}|${offset}|${activity.name}`;
         const title = offset > 0
             ? `⏰ Upcoming in ${offset} min: ${activity.name}`
             : `⏰ Reminder: ${activity.name}`;
         const body = (activity.description && activity.description.trim())
             ? activity.description.trim()
-            : `Scheduled for ${activity.time}`;
+            : `Due ${dueDateStr} at ${activity.time}`;
 
         reminders.push({
             id,
@@ -1200,11 +1294,14 @@ function rollOverRecurringActivities(now = new Date()) {
 
     myActivities.forEach(function(activity) {
         const repeat = activity.repeat || "None";
-        if (activity.isCompleted || repeat === "None" || !activity.date || activity.date >= todayString) {
+        const effectiveEnd = getEffectiveEndDate(activity);
+        if (activity.isCompleted || repeat === "None" || !activity.date || effectiveEnd >= todayString) {
             return;
         }
 
         const sourceDate = activity.baseDate || activity.date;
+        const sourceEndDate = activity.baseEndDate || (activity.endDate && activity.endDate > activity.date ? activity.endDate : "");
+        const spanDays = sourceEndDate ? Math.max(0, getDateSpanDays(sourceDate, sourceEndDate)) : 0;
         const sourceTime = activity.baseTime || activity.time;
         const sourceReminder = typeof activity.baseReminderMinutes === "number"
             ? activity.baseReminderMinutes
@@ -1217,9 +1314,11 @@ function rollOverRecurringActivities(now = new Date()) {
 
         let steps = 0;
         let nextDateString = sourceDate;
-        while (steps < 1000 && nextDateString < todayString) {
+        let nextEndDateString = spanDays > 0 ? addDaysToDateString(nextDateString, spanDays) : nextDateString;
+        while (steps < 1000 && nextEndDateString < todayString) {
             advanceDateByRepeat(currentDateObj, repeat, d);
             nextDateString = formatDateString(currentDateObj);
+            nextEndDateString = spanDays > 0 ? addDaysToDateString(nextDateString, spanDays) : nextDateString;
             steps++;
         }
 
@@ -1241,16 +1340,23 @@ function rollOverRecurringActivities(now = new Date()) {
             }
 
             activity.date = nextDateString;
+            if (spanDays > 0) {
+                activity.endDate = addDaysToDateString(nextDateString, spanDays);
+            } else {
+                delete activity.endDate;
+            }
             activity.time = sourceTime;
             activity.reminderMinutes = sourceReminder;
             delete activity.baseDate;
+            delete activity.baseEndDate;
             delete activity.baseTime;
             delete activity.baseReminderMinutes;
             if (Array.isArray(activity.subtasks)) {
                 activity.subtasks.forEach(function(s) { s.done = false; });
             }
             const activityTime24 = activity.time ? convertTo24Hour(activity.time) : "";
-            activity.notified = nextDateString === todayString && Boolean(activityTime24 && activityTime24 < currentTime24);
+            const rolledEndDate = getEffectiveEndDate(activity);
+            activity.notified = rolledEndDate === todayString && Boolean(activityTime24 && activityTime24 < currentTime24);
             didRollOver = true;
         }
     });
@@ -1269,7 +1375,7 @@ function rollOverRecurringActivities(now = new Date()) {
 }
 
 // Shared helper to complete single or recurring activities
-function completeActivity(activity) {
+function completeActivity(activity, customToastMessage = "") {
     const repeat = activity.repeat || "None";
     const now = new Date();
     const todayString = formatDateString(now);
@@ -1279,6 +1385,8 @@ function completeActivity(activity) {
 
     if (repeat !== "None") {
         const baseDate = activity.baseDate || activity.date;
+        const baseEndDate = activity.baseEndDate || (activity.endDate && activity.endDate > activity.date ? activity.endDate : "");
+        const spanDays = baseEndDate ? Math.max(0, getDateSpanDays(baseDate, baseEndDate)) : 0;
         const baseTime = activity.baseTime || activity.time;
         const baseReminder = typeof activity.baseReminderMinutes === "number"
             ? activity.baseReminderMinutes
@@ -1290,16 +1398,18 @@ function completeActivity(activity) {
 
         let steps = 0;
         let nextDateString = "";
+        let nextEndDateString = "";
         do {
             advanceDateByRepeat(currentDateObj, repeat, d);
             nextDateString = formatDateString(currentDateObj);
+            nextEndDateString = spanDays > 0 ? addDaysToDateString(nextDateString, spanDays) : nextDateString;
             steps++;
         } while (
             steps < 1000 &&
-            (nextDateString < todayString || (nextDateString === todayString && activityTime24 && activityTime24 < currentTime24))
+            (nextEndDateString < todayString || (nextEndDateString === todayString && activityTime24 && activityTime24 < currentTime24))
         );
 
-        myActivities.push({
+        const nextActivity = {
             name: activity.name,
             date: nextDateString,
             time: baseTime,
@@ -1313,10 +1423,18 @@ function completeActivity(activity) {
                 : [],
             isCompleted: false,
             notified: false
-        });
-        showToast("Done! Next occurrence scheduled for " + nextDateString);
+        };
+        if (spanDays > 0) {
+            nextActivity.endDate = addDaysToDateString(nextDateString, spanDays);
+        }
+        myActivities.push(nextActivity);
+        showToast(
+            customToastMessage
+                ? `${customToastMessage} Next scheduled for ${nextDateString}.`
+                : "Done! Next occurrence scheduled for " + nextDateString
+        );
     } else {
-        showToast("Activity marked as done!");
+        showToast(customToastMessage || "Activity marked as done!");
     }
 
     if (editingActivity === activity) {
@@ -1324,6 +1442,7 @@ function completeActivity(activity) {
     }
 
     saveActivities();
+    removeDueActivity(activity);
     redrawAll();
 }
 
@@ -1455,6 +1574,7 @@ function snoozeActivity(minutes, targetActivity) {
     stopAlarm(false);
     if ((activity.repeat || "None") !== "None") {
         if (!activity.baseDate) activity.baseDate = activity.date;
+        if (activity.endDate && !activity.baseEndDate) activity.baseEndDate = activity.endDate;
         if (!activity.baseTime) activity.baseTime = activity.time;
         if (typeof activity.baseReminderMinutes !== "number") {
             activity.baseReminderMinutes = activity.reminderMinutes || 0;
@@ -1468,8 +1588,19 @@ function snoozeActivity(minutes, targetActivity) {
     const newMinutes = snoozeUntil.getMinutes().toString().padStart(2, '0');
     const newTime24 = newHours + ':' + newMinutes;
     const newTime12 = convertTo12Hour(newTime24);
+    const snoozeDate = formatDateString(snoozeUntil);
     
-    activity.date = formatDateString(snoozeUntil);
+    if (activity.endDate && activity.endDate > activity.date) {
+        if (snoozeDate >= activity.date) {
+            activity.endDate = snoozeDate;
+        } else {
+            activity.date = snoozeDate;
+            delete activity.endDate;
+        }
+    } else {
+        activity.date = snoozeDate;
+        delete activity.endDate;
+    }
     activity.time = newTime12;
     activity.reminderMinutes = 0;
     activity.notified = false; 
@@ -1482,7 +1613,8 @@ function snoozeActivity(minutes, targetActivity) {
 
 function getActivityDateTime(activity) {
     if (!activity || !activity.date) return null;
-    const parts = activity.date.split('-').map(Number);
+    const dueDateStr = getEffectiveEndDate(activity);
+    const parts = dueDateStr.split('-').map(Number);
     if (parts.length !== 3 || parts.some(isNaN)) return null;
     const time24 = activity.time ? convertTo24Hour(activity.time) : "00:00";
     const [hh, mm] = time24.split(':').map(Number);
@@ -1521,10 +1653,11 @@ function checkForNotifications() {
         const offsetMs = (activity.reminderMinutes || 0) * 60000;
         const triggerMs = dueDt.getTime() - offsetMs;
         const triggerDateString = formatDateString(new Date(triggerMs));
+        const dueDateString = getEffectiveEndDate(activity);
 
         const dueTodayOrTriggeredToday =
             triggerDateString === todayString ||
-            (activity.date === todayString && dueDt.getTime() >= startOfTodayMs);
+            (dueDateString === todayString && dueDt.getTime() >= startOfTodayMs);
 
         if (dueTodayOrTriggeredToday && now.getTime() >= triggerMs) {
             const offset = activity.reminderMinutes || 0;
@@ -1566,10 +1699,18 @@ function getCurrentTime24(dateObj = new Date()) {
 
 function isActivityOverdue(activity, now = new Date()) {
     const todayString = formatDateString(now);
-    if (activity.date < todayString) return true;
-    if (activity.date > todayString) return false;
+    const dueDate = getEffectiveEndDate(activity);
+    if (dueDate < todayString) return true;
+    if (dueDate > todayString) return false;
     if (!activity.time) return false;
     return convertTo24Hour(activity.time) < getCurrentTime24(now);
+}
+
+function isActivityToday(activity, now = new Date()) {
+    if (!activity || activity.isCompleted) return false;
+    const todayString = formatDateString(now);
+    const dueDate = getEffectiveEndDate(activity);
+    return !isActivityOverdue(activity, now) && activity.date <= todayString && todayString <= dueDate;
 }
 
 function convertTo12Hour(time24) {
@@ -1642,7 +1783,7 @@ function updateStats() {
     const completed = myActivities.filter(act => act.isCompleted);
 
     const overdueCount = uncompleted.filter(act => isActivityOverdue(act, now)).length;
-    const todayCount = uncompleted.filter(act => act.date === todayString && !isActivityOverdue(act, now)).length;
+    const todayCount = uncompleted.filter(act => isActivityToday(act, now)).length;
     const upcomingCount = uncompleted.filter(act => act.date > todayString).length;
     const completedCount = completed.length;
 
@@ -1652,8 +1793,12 @@ function updateStats() {
     document.getElementById("stat-completed").textContent = completedCount;
 
     // Daily Progress Bar & Streak
-    const todaysTotal = myActivities.filter(act => act.date === todayString).length;
-    const todaysCompleted = myActivities.filter(act => act.date === todayString && act.isCompleted).length;
+    const isActiveInTodayWindow = act => act.date <= todayString && todayString <= getEffectiveEndDate(act);
+    const todaysCompletedList = completed.filter(act =>
+        act.completedDate ? act.completedDate === todayString : isActiveInTodayWindow(act)
+    );
+    const todaysCompleted = todaysCompletedList.length;
+    const todaysTotal = todayCount + todaysCompleted;
     const pct = todaysTotal > 0 ? Math.round((todaysCompleted / todaysTotal) * 100) : 0;
 
     const progressTextEl = document.getElementById("daily-progress-text");
@@ -1710,7 +1855,7 @@ function redrawAll() {
     const matchesFilter = getMatchesFilter();
 
     const overdue = uncompleted.filter(act => isActivityOverdue(act, now)).filter(matchesFilter);
-    const todaysActivities = uncompleted.filter(act => act.date === todayString && !isActivityOverdue(act, now)).filter(matchesFilter);
+    const todaysActivities = uncompleted.filter(act => isActivityToday(act, now)).filter(matchesFilter);
     const upcomingActivities = uncompleted.filter(act => act.date > todayString).filter(matchesFilter);
     const filteredCompleted = completed.filter(matchesFilter);
 
@@ -1752,7 +1897,7 @@ function exportToCSV() {
         return;
     }
 
-    let csvContent = "Name,Date,Time,Category,Priority,Description,Repeat,Reminder,Status\r\n";
+    let csvContent = "Name,Date,End Date,Time,Category,Priority,Description,Repeat,Reminder,Status\r\n";
 
     myActivities.forEach(function(activity) {
         const escapeText = (text) => {
@@ -1763,15 +1908,15 @@ function exportToCSV() {
         };
 
         const now = new Date();
-        const todayString = formatDateString(now);
         let status = "Upcoming";
         if (activity.isCompleted) status = "Completed";
         else if (isActivityOverdue(activity, now)) status = "Overdue";
-        else if (activity.date === todayString) status = "Today";
+        else if (isActivityToday(activity, now)) status = "Today";
 
         const row = [
             escapeText(activity.name),
             escapeText(activity.date),
+            escapeText(activity.endDate || ""),
             escapeText(activity.time),
             escapeText(activity.category || "Personal"),
             escapeText(activity.priority),
@@ -1875,6 +2020,7 @@ function importFromText(filename, text) {
         };
         const nameI = idx("name", 0);
         const dateI = idx("date", 1);
+        const endDateI = headers.indexOf("end date") !== -1 ? headers.indexOf("end date") : headers.indexOf("enddate");
         const timeI = idx("time", 2);
         const catI = headers.indexOf("category");
         const prioI = idx("priority", 3);
@@ -1888,6 +2034,7 @@ function importFromText(filename, text) {
             candidates.push({
                 name: r[nameI] || "",
                 date: r[dateI] || "",
+                endDate: endDateI !== -1 ? (r[endDateI] || "") : "",
                 time: r[timeI] || "",
                 category: catI !== -1 ? (r[catI] || "Personal") : "Personal",
                 priority: r[prioI] || "Medium",
@@ -1956,11 +2103,14 @@ function populateFormForEdit(activity, isOverdue = false, isReopen = false) {
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
     let prefillDate = activity.date;
+    let prefillEndDate = activity.endDate && activity.endDate > activity.date ? activity.endDate : "";
     let prefillTime24 = convert12HourToInputTime(activity.time);
 
     if (isReopen) {
         // Default reopened activities to Today with an upcoming time so saving moves them to Today's section
+        const spanDays = prefillEndDate ? Math.max(0, getDateSpanDays(activity.date, prefillEndDate)) : 0;
         prefillDate = todayString;
+        prefillEndDate = spanDays > 0 ? addDaysToDateString(todayString, spanDays) : "";
         if (!prefillTime24 || prefillTime24 <= currentTime24) {
             const future = new Date(now.getTime() + 60 * 60 * 1000);
             prefillTime24 = formatDateString(future) === todayString
@@ -1971,6 +2121,10 @@ function populateFormForEdit(activity, isOverdue = false, isReopen = false) {
 
     document.getElementById("activity").value = activity.name;
     document.getElementById("activity-date").value = prefillDate;
+    if (activityEndDateInput) {
+        activityEndDateInput.value = prefillEndDate;
+    }
+    updateDurationPreview();
     document.getElementById("activity-time").value = prefillTime24;
     document.getElementById("activity-description").value = activity.description || "";
     const catEl = document.getElementById("category");
@@ -1980,9 +2134,9 @@ function populateFormForEdit(activity, isOverdue = false, isReopen = false) {
     document.getElementById("priority").value = activity.priority || "Medium";
     document.getElementById("repeat").value = activity.repeat || "None";
 
-    draftSubtasks = Array.isArray(activity.subtasks)
-        ? activity.subtasks.map(s => ({ text: s.text, done: Boolean(s.done) }))
-        : [];
+    const rawSubtasks = Array.isArray(activity.subtasks) ? activity.subtasks : [];
+    const resetSubtaskChecks = isReopen && rawSubtasks.length > 0 && rawSubtasks.every(s => s.done);
+    draftSubtasks = rawSubtasks.map(s => ({ text: s.text, done: resetSubtaskChecks ? false : Boolean(s.done) }));
     renderDraftSubtasks();
 
     editingActivity = activity;
@@ -2060,8 +2214,21 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     const details = document.createElement("div");
     details.className = "activity-details";
     const dateSpan = document.createElement("span");
-    dateSpan.textContent = time ? `📅 ${date} at ${time}` : `📅 ${date}`;
+    const hasDuration = Boolean(activity.endDate && activity.endDate > date);
+    if (hasDuration) {
+        dateSpan.textContent = time ? `📅 ${date} → ${activity.endDate} at ${time}` : `📅 ${date} → ${activity.endDate}`;
+    } else {
+        dateSpan.textContent = time ? `📅 ${date} at ${time}` : `📅 ${date}`;
+    }
     details.appendChild(dateSpan);
+
+    if (hasDuration) {
+        const spanDays = getDateSpanDays(date, activity.endDate);
+        const durationBadge = document.createElement("span");
+        durationBadge.className = "priority-badge duration-badge";
+        durationBadge.textContent = `⏳ ${spanDays} ${spanDays === 1 ? "day" : "days"}`;
+        details.appendChild(durationBadge);
+    }
     
     if (repeat !== "None" && !isCompleted) {
         const repeatBadge = document.createElement("span");
@@ -2114,6 +2281,10 @@ function drawActivity(activity, targetListId, isOverdue = false) {
             checkbox.checked = Boolean(step.done);
             checkbox.addEventListener("change", function() {
                 step.done = checkbox.checked;
+                if (!activity.isCompleted && subtasks.length > 0 && subtasks.every(s => s.done)) {
+                    completeActivity(activity, "Checklist complete! Activity marked as done!");
+                    return;
+                }
                 saveActivities();
                 redrawAll();
             });
@@ -2197,6 +2368,7 @@ activityForm.addEventListener("submit", function (event) {
     }
 
     const activityDateInputVal = document.getElementById("activity-date").value;
+    const activityEndDateInputVal = activityEndDateInput ? activityEndDateInput.value : "";
     const time24Hour = document.getElementById("activity-time").value;
     const activityPriority = document.getElementById("priority").value;
     if (!activityDateInputVal || !time24Hour || !activityPriority) {
@@ -2204,7 +2376,17 @@ activityForm.addEventListener("submit", function (event) {
         return;
     }
 
+    if (activityEndDateInputVal && activityEndDateInputVal < activityDateInputVal) {
+        showToast("End date cannot be earlier than start date!");
+        if (activityEndDateInput) activityEndDateInput.focus();
+        return;
+    }
+
     const activityDate = activityDateInputVal;
+    const activityEndDate = activityEndDateInputVal && activityEndDateInputVal > activityDate
+        ? activityEndDateInputVal
+        : "";
+    const effectiveEndDate = activityEndDate || activityDate;
     const activityTime = convertTo12Hour(time24Hour); 
     const activityDescription = document.getElementById("activity-description").value;
     const activityCategory = document.getElementById("category").value || "Personal";
@@ -2225,19 +2407,21 @@ activityForm.addEventListener("submit", function (event) {
         activityForm.reset();
         draftSubtasks = [];
         renderDraftSubtasks();
+        if (activityEndDateInput) activityEndDateInput.min = "";
+        updateDurationPreview();
         closeMobileForm();
     };
 
     const now = new Date();
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
-    const isPastDateTime = activityDate < todayString || (activityDate === todayString && time24Hour < currentTime24);
+    const isPastDateTime = effectiveEndDate < todayString || (effectiveEndDate === todayString && time24Hour < currentTime24);
 
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
     if (editingIndex !== -1) {
         const originalActivity = myActivities[editingIndex];
         const wasReopen = isReopeningActivity || originalActivity.isCompleted;
-        myActivities[editingIndex] = {
+        const updatedActivity = {
             name: activityName, date: activityDate, time: activityTime,
             category: activityCategory, priority: activityPriority,
             description: activityDescription, repeat: activityRepeat,
@@ -2246,13 +2430,17 @@ activityForm.addEventListener("submit", function (event) {
             isCompleted: wasReopen ? false : originalActivity.isCompleted,
             notified: isPastDateTime
         };
+        if (activityEndDate) {
+            updatedActivity.endDate = activityEndDate;
+        }
+        myActivities[editingIndex] = updatedActivity;
         if (wasReopen) {
             revertTodayStreakIfNeeded();
         }
         resetEditState(false);
         showToast(
             wasReopen
-                ? (activityDate === todayString && !isPastDateTime
+                ? (isActivityToday(updatedActivity, now)
                     ? "Activity reopened and moved to Today!"
                     : "Activity reopened and updated!")
                 : "Activity updated successfully!"
@@ -2263,7 +2451,7 @@ activityForm.addEventListener("submit", function (event) {
             resetEditState(false);
         }
         const addActivity = () => {
-            myActivities.push({
+            const newActivity = {
                 name: activityName, date: activityDate, time: activityTime,
                 category: activityCategory, priority: activityPriority,
                 description: activityDescription, repeat: activityRepeat,
@@ -2271,7 +2459,11 @@ activityForm.addEventListener("submit", function (event) {
                 subtasks: subtasksCopy,
                 isCompleted: false,
                 notified: isPastDateTime
-            });
+            };
+            if (activityEndDate) {
+                newActivity.endDate = activityEndDate;
+            }
+            myActivities.push(newActivity);
             showToast("Activity added successfully!");
             finalizeFormSubmit();
         };

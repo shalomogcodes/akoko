@@ -1,4 +1,4 @@
-const CACHE_NAME = "akoko-daily-v4";
+const CACHE_NAME = "akoko-daily-v5";
 const APP_ASSETS = [
     "./",
     "./index.html",

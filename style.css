@@ -164,6 +164,27 @@ input[type="date"], input[type="time"] {
     min-height: 42px;
 }
 
+.label-hint {
+    font-weight: 500;
+    font-size: 11px;
+    color: var(--details-text);
+}
+
+.duration-preview {
+    margin: -10px 0 14px 0;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    background-color: var(--subtle-bg);
+    color: var(--heading-color);
+    border: 1px solid var(--input-border);
+}
+.duration-preview.error {
+    color: #d63031;
+    border-color: rgba(214, 48, 49, 0.45);
+}
+
 .mobile-form-backdrop,
 .mobile-form-header,
 .mobile-add-fab {
@@ -640,6 +661,7 @@ h2 {
 .priority-badge.medium { background-color: #fdcb6e; color: #2d3436; }
 .priority-badge.high { background-color: #d63031; color: white; }
 .category-badge { background-color: var(--subtle-bg); color: var(--heading-color); border: 1px solid var(--input-border); padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; }
+.duration-badge { background-color: #00cec9; color: #1e272e; }
 
 .activity-details { color: var(--details-text); margin-bottom: 8px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .activity-desc { color: var(--desc-text); font-size: 13px; margin: 8px 0 12px 0; padding-top: 8px; border-top: 1px solid var(--desc-border); font-style: italic; line-height: 1.4; }
