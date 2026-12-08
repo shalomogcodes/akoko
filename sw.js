@@ -1,4 +1,4 @@
-const CACHE_NAME = "akoko-daily-v3";
+const CACHE_NAME = "akoko-daily-v4";
 const APP_ASSETS = [
     "./",
     "./index.html",
@@ -38,6 +38,7 @@ self.addEventListener("fetch", function(event) {
     if (event.request.method !== "GET") return;
     const url = new URL(event.request.url);
     if (url.origin !== self.location.origin) return;
+    if (url.pathname.startsWith("/api/")) return;
 
     event.respondWith(
         fetch(event.request).then(function(response) {
@@ -59,8 +60,38 @@ self.addEventListener("fetch", function(event) {
     );
 });
 
+self.addEventListener("push", function(event) {
+    let payload = {};
+    if (event.data) {
+        try {
+            payload = event.data.json();
+        } catch (e) {
+            payload = { body: event.data.text() };
+        }
+    }
+
+    const title = payload.title || "⏰ akoko-daily";
+    const options = {
+        body: payload.body || "It's time for this activity!",
+        icon: "./favicon.ico",
+        badge: "./favicon.ico",
+        vibrate: [250, 150, 250],
+        tag: payload.tag || "akoko-push",
+        renotify: true,
+        requireInteraction: true,
+        data: {
+            url: payload.url || "./"
+        }
+    };
+
+    event.waitUntil(
+        self.registration.showNotification(title, options)
+    );
+});
+
 self.addEventListener("notificationclick", function(event) {
     event.notification.close();
+    const targetUrl = (event.notification.data && event.notification.data.url) || "./";
     event.waitUntil(
         self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(clientList) {
             for (const client of clientList) {
@@ -69,7 +100,7 @@ self.addEventListener("notificationclick", function(event) {
                 }
             }
             if (self.clients.openWindow) {
-                return self.clients.openWindow("./");
+                return self.clients.openWindow(targetUrl);
             }
         })
     );

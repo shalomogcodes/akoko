@@ -83,6 +83,9 @@ function saveActivities() {
     } catch (error) {
         console.error("Failed to save activities:", error);
     }
+    if (typeof schedulePushSync === "function") {
+        schedulePushSync();
+    }
 }
 
 function renderDraftSubtasks() {
@@ -457,6 +460,9 @@ function requestNotificationPermission() {
     try {
         return Promise.resolve(Notification.requestPermission()).then(function(perm) {
             syncNotificationButton();
+            if (perm === "granted" && typeof schedulePushSync === "function") {
+                schedulePushSync();
+            }
             return perm;
         }).catch(function(error) {
             console.log("Permission request failed:", error);
@@ -491,10 +497,33 @@ if (enableNotificationsBtn) {
         requestNotificationPermission().then(function(perm) {
             syncNotificationButton();
             if (perm === "granted") {
-                showToast("Notifications & alarm sound ready!");
-                if (wasGranted) {
-                    showDesktopNotification("🔔 akoko-daily", "Notifications are active on this device!", "akoko-test-notify");
-                }
+                syncPushRemindersNow().then(function(sub) {
+                    if (wasGranted) {
+                        if (sub && pushConfigState.configured) {
+                            sendTestServerPush(sub).then(function(sent) {
+                                if (sent) {
+                                    showToast("Background push test sent!");
+                                } else {
+                                    showDesktopNotification("🔔 akoko-daily", "Notifications are active on this device!", "akoko-test-notify");
+                                    showToast("Notifications & alarm sound ready!");
+                                }
+                            });
+                        } else {
+                            showDesktopNotification("🔔 akoko-daily", "Notifications are active on this device!", "akoko-test-notify");
+                            showToast(
+                                pushConfigState.loaded && !pushConfigState.configured
+                                    ? "In-app notifications ready! Add Upstash + VAPID on Vercel for closed-app push."
+                                    : "Notifications & alarm sound ready!"
+                            );
+                        }
+                    } else {
+                        showToast(
+                            sub && pushConfigState.configured
+                                ? "Background push notifications enabled!"
+                                : "Notifications & alarm sound ready!"
+                        );
+                    }
+                });
                 checkForNotifications();
             } else {
                 showToast("Notification permission was not granted.");
@@ -757,12 +786,210 @@ if (testAlarmBtn) {
 }
 
 let swRegistration = null;
+let pushSyncTimer = null;
+let activePushSubscription = null;
+const pushConfigState = {
+    loaded: false,
+    configured: false,
+    hasVapid: false,
+    hasRedis: false,
+    publicKey: ""
+};
 
 if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").then(function(reg) {
         swRegistration = reg;
     }).catch(function(error) {
         console.log("Service Worker registration skipped:", error);
+    });
+}
+
+function getDeviceId() {
+    const STORAGE_KEY = "akokoDeviceId";
+    let existing = "";
+    try {
+        existing = localStorage.getItem(STORAGE_KEY) || "";
+    } catch (e) {}
+    if (/^[a-zA-Z0-9_-]{8,80}$/.test(existing)) {
+        return existing;
+    }
+    let generated = "";
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        generated = window.crypto.randomUUID();
+    } else {
+        generated = "akoko-" + Math.random().toString(36).slice(2) + "-" + Date.now().toString(36);
+    }
+    try {
+        localStorage.setItem(STORAGE_KEY, generated);
+    } catch (e) {}
+    return generated;
+}
+
+function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i++) {
+        outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+}
+
+function getReminderTag(activity) {
+    const offset = activity.reminderMinutes || 0;
+    return `akoko-${activity.date}-${activity.time}-${offset}-${activity.name}`;
+}
+
+function buildPushReminders() {
+    const reminders = [];
+    myActivities.forEach(function(activity) {
+        if (activity.isCompleted || activity.notified || !activity.time) return;
+        const dueDt = getActivityDateTime(activity);
+        if (!dueDt) return;
+
+        const offset = activity.reminderMinutes || 0;
+        const triggerAt = dueDt.getTime() - offset * 60000;
+        const id = `${activity.date}|${activity.time}|${offset}|${activity.name}`;
+        const title = offset > 0
+            ? `⏰ Upcoming in ${offset} min: ${activity.name}`
+            : `⏰ Reminder: ${activity.name}`;
+        const body = (activity.description && activity.description.trim())
+            ? activity.description.trim()
+            : `Scheduled for ${activity.time}`;
+
+        reminders.push({
+            id,
+            title,
+            body,
+            tag: getReminderTag(activity),
+            triggerAt,
+            dueAt: dueDt.getTime()
+        });
+    });
+    return reminders;
+}
+
+function fetchPushConfig(force = false) {
+    if (pushConfigState.loaded && !force) {
+        return Promise.resolve(pushConfigState);
+    }
+    if (window.location.protocol === "file:") {
+        pushConfigState.loaded = true;
+        return Promise.resolve(pushConfigState);
+    }
+    return fetch("/api/push-config", { cache: "no-store" })
+        .then(function(res) {
+            if (!res.ok) throw new Error("push-config HTTP " + res.status);
+            return res.json();
+        })
+        .then(function(data) {
+            pushConfigState.loaded = true;
+            pushConfigState.configured = Boolean(data && data.configured);
+            pushConfigState.hasVapid = Boolean(data && data.hasVapid);
+            pushConfigState.hasRedis = Boolean(data && data.hasRedis);
+            pushConfigState.publicKey = (data && data.publicKey) || "";
+            return pushConfigState;
+        })
+        .catch(function() {
+            return pushConfigState;
+        });
+}
+
+function ensurePushSubscription(forceResubscribe = false) {
+    if (
+        window.location.protocol === "file:" ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window) ||
+        !("Notification" in window) ||
+        Notification.permission !== "granted"
+    ) {
+        return Promise.resolve(null);
+    }
+
+    return fetchPushConfig().then(function(cfg) {
+        if (!cfg.configured || !cfg.publicKey) return null;
+        return navigator.serviceWorker.ready.then(function(reg) {
+            swRegistration = reg;
+            return reg.pushManager.getSubscription().then(function(existingSub) {
+                if (existingSub && !forceResubscribe) {
+                    activePushSubscription = existingSub;
+                    return existingSub;
+                }
+                const unsubPromise = (existingSub && forceResubscribe)
+                    ? existingSub.unsubscribe().catch(function() {})
+                    : Promise.resolve();
+                return unsubPromise.then(function() {
+                    return reg.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(cfg.publicKey)
+                    }).then(function(newSub) {
+                        activePushSubscription = newSub;
+                        return newSub;
+                    });
+                });
+            });
+        });
+    }).catch(function(error) {
+        console.log("Push subscription skipped:", error);
+        return null;
+    });
+}
+
+function syncPushRemindersNow() {
+    return ensurePushSubscription(false).then(function(sub) {
+        if (!sub) return null;
+        return fetch("/api/push-sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                deviceId: getDeviceId(),
+                subscription: sub.toJSON(),
+                reminders: buildPushReminders()
+            })
+        }).then(function(res) {
+            if (res.status === 410 || res.status === 400) {
+                activePushSubscription = null;
+            }
+            return sub;
+        }).catch(function() {
+            return sub;
+        });
+    });
+}
+
+function schedulePushSync() {
+    if (pushSyncTimer) {
+        clearTimeout(pushSyncTimer);
+    }
+    pushSyncTimer = setTimeout(function() {
+        pushSyncTimer = null;
+        syncPushRemindersNow();
+    }, 450);
+}
+
+function sendTestServerPush(sub) {
+    if (!sub) return Promise.resolve(false);
+    return fetch("/api/push-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: sub.toJSON() })
+    }).then(function(res) {
+        if (res.status === 410) {
+            return ensurePushSubscription(true).then(function(freshSub) {
+                if (!freshSub) return false;
+                return fetch("/api/push-test", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ subscription: freshSub.toJSON() })
+                }).then(function(retryRes) {
+                    return retryRes.ok;
+                });
+            });
+        }
+        return res.ok;
+    }).catch(function() {
+        return false;
     });
 }
 
@@ -834,8 +1061,7 @@ function showDesktopNotification(title, body, tag) {
 }
 
 function sendNotification(title, body, activity) {
-    const idx = activity ? myActivities.indexOf(activity) : -1;
-    const tag = activity ? `akoko-${idx}-${activity.date}-${activity.time}-${activity.name}` : undefined;
+    const tag = activity ? getReminderTag(activity) : undefined;
     showDesktopNotification(title, body, tag);
 }
 
@@ -2106,3 +2332,4 @@ document.addEventListener("visibilitychange", function() {
 });
 window.addEventListener("focus", checkForNotifications);
 checkForNotifications();
+syncPushRemindersNow();
