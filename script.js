@@ -189,16 +189,16 @@ function hasChecklistInput() {
 function syncChecklistTimeFields() {
     const isChecklist = hasChecklistInput();
     if (timeFieldGroup) {
-        timeFieldGroup.classList.toggle("hidden", isChecklist);
+        timeFieldGroup.classList.remove("hidden");
     }
     if (reminderFieldGroup) {
-        reminderFieldGroup.classList.toggle("hidden", isChecklist);
+        reminderFieldGroup.classList.remove("hidden");
     }
     if (checklistTimeNoteEl) {
         checklistTimeNoteEl.classList.toggle("hidden", !isChecklist);
     }
     if (activityTimeInput) {
-        activityTimeInput.required = !isChecklist;
+        activityTimeInput.required = true;
     }
 }
 
@@ -543,12 +543,34 @@ function revertTodayStreakIfNeeded() {
 // --- NOTIFICATION & 20-SECOND ALARM FUNCTIONS ---
 const enableNotificationsBtn = document.getElementById("enable-notifications-btn");
 
+function isIOSBrowser() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isStandalonePWA() {
+    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function getMissingPushConfigMessage() {
+    if (!pushConfigState.loaded || pushConfigState.configured) return "";
+    if (!pushConfigState.hasRedis && !pushConfigState.hasVapid) {
+        return "In-app alerts active. Connect Upstash Redis & VAPID keys on Vercel for outside-app push.";
+    }
+    if (!pushConfigState.hasRedis) {
+        return "In-app alerts active. Connect Upstash Redis on Vercel for outside-app push.";
+    }
+    return "In-app alerts active. Add VAPID keys on Vercel for outside-app push.";
+}
+
 function syncNotificationButton() {
     if (!enableNotificationsBtn) return;
     enableNotificationsBtn.classList.remove("enabled");
 
     if (!("Notification" in window)) {
-        enableNotificationsBtn.textContent = "ℹ️ Notifications Unsupported";
+        enableNotificationsBtn.textContent = (isIOSBrowser() && !isStandalonePWA())
+            ? "📲 Add to Home Screen (iOS)"
+            : "ℹ️ Notifications Unsupported";
         return;
     }
     if (window.location.protocol === "file:") {
@@ -604,7 +626,11 @@ if (enableNotificationsBtn) {
     enableNotificationsBtn.addEventListener("click", function() {
         unlockAudio();
         if (!("Notification" in window)) {
-            showToast("Browser notifications are not supported here.");
+            if (isIOSBrowser() && !isStandalonePWA()) {
+                showToast("On iPhone: tap Share → Add to Home Screen, then open the installed app to enable notifications.");
+            } else {
+                showToast("Notifications require a supported browser (or iOS 16.4+ installed via Add to Home Screen).");
+            }
             return;
         }
         if (window.location.protocol === "file:") {
@@ -620,6 +646,7 @@ if (enableNotificationsBtn) {
             syncNotificationButton();
             if (perm === "granted") {
                 syncPushRemindersNow().then(function(sub) {
+                    const missingMsg = getMissingPushConfigMessage();
                     if (wasGranted) {
                         if (sub && pushConfigState.configured) {
                             sendTestServerPush(sub).then(function(sent) {
@@ -632,17 +659,13 @@ if (enableNotificationsBtn) {
                             });
                         } else {
                             showDesktopNotification("🔔 akoko-daily", "Notifications are active on this device!", "akoko-test-notify");
-                            showToast(
-                                pushConfigState.loaded && !pushConfigState.configured
-                                    ? "In-app notifications ready! Add Upstash + VAPID on Vercel for closed-app push."
-                                    : "Notifications & alarm sound ready!"
-                            );
+                            showToast(missingMsg || "Notifications & alarm sound ready!");
                         }
                     } else {
                         showToast(
                             sub && pushConfigState.configured
                                 ? "Background push notifications enabled!"
-                                : "Notifications & alarm sound ready!"
+                                : (missingMsg || "Notifications & alarm sound ready!")
                         );
                     }
                 });
@@ -967,7 +990,7 @@ function getReminderTag(activity) {
 function buildPushReminders() {
     const reminders = [];
     myActivities.forEach(function(activity) {
-        if (activity.isCompleted || activity.notified || !activity.time || (Array.isArray(activity.subtasks) && activity.subtasks.length > 0)) return;
+        if (activity.isCompleted || activity.notified || !activity.time) return;
         const dueDt = getActivityDateTime(activity);
         if (!dueDt) return;
 
@@ -1696,7 +1719,7 @@ function checkForNotifications() {
     let didNotify = false;
 
     myActivities.forEach(function(activity) {
-        if (activity.isCompleted || activity.notified || !activity.time || (Array.isArray(activity.subtasks) && activity.subtasks.length > 0)) return;
+        if (activity.isCompleted || activity.notified || !activity.time) return;
 
         const dueDt = getActivityDateTime(activity);
         if (!dueDt) return;
@@ -1751,9 +1774,17 @@ function getCurrentTime24(dateObj = new Date()) {
 function isActivityOverdue(activity, now = new Date()) {
     const todayString = formatDateString(now);
     const dueDate = getEffectiveEndDate(activity);
+    const hasChecklist = Array.isArray(activity.subtasks) && activity.subtasks.length > 0;
+    const hasDuration = Boolean(activity.endDate && activity.endDate > activity.date);
+
+    if (hasChecklist) {
+        if (hasDuration && dueDate < todayString) return true;
+        return false;
+    }
+
     if (dueDate < todayString) return true;
     if (dueDate > todayString) return false;
-    if (!activity.time || (Array.isArray(activity.subtasks) && activity.subtasks.length > 0)) return false;
+    if (!activity.time) return false;
     return convertTo24Hour(activity.time) < getCurrentTime24(now);
 }
 
@@ -1761,6 +1792,10 @@ function isActivityToday(activity, now = new Date()) {
     if (!activity || activity.isCompleted) return false;
     const todayString = formatDateString(now);
     const dueDate = getEffectiveEndDate(activity);
+    const hasChecklist = Array.isArray(activity.subtasks) && activity.subtasks.length > 0;
+    if (hasChecklist) {
+        return !isActivityOverdue(activity, now) && activity.date <= todayString;
+    }
     return !isActivityOverdue(activity, now) && activity.date <= todayString && todayString <= dueDate;
 }
 
@@ -2154,17 +2189,16 @@ function populateFormForEdit(activity, isOverdue = false, isReopen = false) {
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
     const rawSubtasks = Array.isArray(activity.subtasks) ? activity.subtasks : [];
-    const isChecklistActivity = rawSubtasks.length > 0;
     let prefillDate = activity.date;
     let prefillEndDate = activity.endDate && activity.endDate > activity.date ? activity.endDate : "";
-    let prefillTime24 = isChecklistActivity ? "" : convert12HourToInputTime(activity.time);
+    let prefillTime24 = convert12HourToInputTime(activity.time);
 
     if (isReopen) {
-        // Default reopened activities to Today with an upcoming time (for timed tasks) so saving moves them to Today's section
+        // Default reopened activities to Today with an upcoming time so saving moves them to Today's section
         const spanDays = prefillEndDate ? Math.max(0, getDateSpanDays(activity.date, prefillEndDate)) : 0;
         prefillDate = todayString;
         prefillEndDate = spanDays > 0 ? addDaysToDateString(todayString, spanDays) : "";
-        if (!isChecklistActivity && (!prefillTime24 || prefillTime24 <= currentTime24)) {
+        if (!prefillTime24 || prefillTime24 <= currentTime24) {
             const future = new Date(now.getTime() + 60 * 60 * 1000);
             prefillTime24 = formatDateString(future) === todayString
                 ? getCurrentTime24(future)
@@ -2267,11 +2301,10 @@ function drawActivity(activity, targetListId, isOverdue = false) {
     details.className = "activity-details";
     const dateSpan = document.createElement("span");
     const hasDuration = Boolean(activity.endDate && activity.endDate > date);
-    const displayTime = subtasks.length > 0 ? "" : time;
     if (hasDuration) {
-        dateSpan.textContent = displayTime ? `📅 ${date} → ${activity.endDate} at ${displayTime}` : `📅 ${date} → ${activity.endDate}`;
+        dateSpan.textContent = time ? `📅 ${date} → ${activity.endDate} at ${time}` : `📅 ${date} → ${activity.endDate}`;
     } else {
-        dateSpan.textContent = displayTime ? `📅 ${date} at ${displayTime}` : `📅 ${date}`;
+        dateSpan.textContent = time ? `📅 ${date} at ${time}` : `📅 ${date}`;
     }
     details.appendChild(dateSpan);
 
@@ -2292,7 +2325,7 @@ function drawActivity(activity, targetListId, isOverdue = false) {
         details.appendChild(repeatBadge);
     }
 
-    if (reminderMinutes > 0 && !isCompleted && subtasks.length === 0) {
+    if (reminderMinutes > 0 && !isCompleted) {
         const remBadge = document.createElement("span");
         remBadge.className = "priority-badge";
         remBadge.style.backgroundColor = "#0984e3";
@@ -2436,12 +2469,8 @@ activityForm.addEventListener("submit", function (event) {
     const subtasksCopy = draftSubtasks.map(s => ({ text: s.text, done: Boolean(s.done) }));
     const isChecklist = subtasksCopy.length > 0;
 
-    if (!activityDateInputVal || (!isChecklist && !time24Hour) || !activityPriority) {
-        showToast(
-            isChecklist
-                ? "Please fill in Activity, Start Date, and Priority!"
-                : "Please fill in Activity, Date, Time, and Priority!"
-        );
+    if (!activityDateInputVal || !time24Hour || !activityPriority) {
+        showToast("Please fill in Activity, Date, Time, and Priority!");
         return;
     }
 
@@ -2456,16 +2485,16 @@ activityForm.addEventListener("submit", function (event) {
         ? activityEndDateInputVal
         : "";
     const effectiveEndDate = activityEndDate || activityDate;
-    const activityTime = isChecklist ? "" : convertTo12Hour(time24Hour); 
+    const activityTime = convertTo12Hour(time24Hour); 
     const activityDescription = document.getElementById("activity-description").value;
     const activityCategory = document.getElementById("category").value || "Personal";
     const activityRepeat = document.getElementById("repeat").value;
-    const activityReminderMinutes = isChecklist ? 0 : (parseInt(document.getElementById("reminder-offset").value, 10) || 0);
+    const activityReminderMinutes = parseInt(document.getElementById("reminder-offset").value, 10) || 0;
 
     const finalizeFormSubmit = () => {
         saveActivities();
         redrawAll();
-        if (!isChecklist && time24Hour) {
+        if (time24Hour) {
             requestNotificationPermission().then(checkForNotifications);
         }
         activityForm.reset();
@@ -2479,9 +2508,10 @@ activityForm.addEventListener("submit", function (event) {
     const now = new Date();
     const todayString = formatDateString(now);
     const currentTime24 = getCurrentTime24(now);
-    const isPastDateTime = isChecklist
-        ? effectiveEndDate < todayString
-        : (effectiveEndDate < todayString || (effectiveEndDate === todayString && time24Hour < currentTime24));
+    const isPastScheduleTime = effectiveEndDate < todayString || (effectiveEndDate === todayString && time24Hour < currentTime24);
+    const shouldConfirmOverdue = isChecklist
+        ? (Boolean(activityEndDate) && activityEndDate < todayString)
+        : isPastScheduleTime;
 
     const editingIndex = editingActivity ? myActivities.indexOf(editingActivity) : -1;
     if (editingIndex !== -1) {
@@ -2494,7 +2524,7 @@ activityForm.addEventListener("submit", function (event) {
             reminderMinutes: activityReminderMinutes,
             subtasks: subtasksCopy,
             isCompleted: wasReopen ? false : originalActivity.isCompleted,
-            notified: isPastDateTime
+            notified: isPastScheduleTime
         };
         if (activityEndDate) {
             updatedActivity.endDate = activityEndDate;
@@ -2524,7 +2554,7 @@ activityForm.addEventListener("submit", function (event) {
                 reminderMinutes: activityReminderMinutes,
                 subtasks: subtasksCopy,
                 isCompleted: false,
-                notified: isPastDateTime
+                notified: isPastScheduleTime
             };
             if (activityEndDate) {
                 newActivity.endDate = activityEndDate;
@@ -2534,7 +2564,7 @@ activityForm.addEventListener("submit", function (event) {
             finalizeFormSubmit();
         };
 
-        if (isPastDateTime) {
+        if (shouldConfirmOverdue) {
             openConfirmModal({
                 title: "⚠️ Past Date/Time Selected",
                 message: "This date and time is in the past. Do you want to add it to your Overdue list?",

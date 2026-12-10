@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#7127f2">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="akoko-daily">
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -15,8 +16,12 @@
 
 <body>
 
-    <button id="favicon-panel-btn" class="favicon-panel-btn" type="button" aria-label="Open side panel" title="Open side panel">
-        <img src="favicon.ico" alt="akoko-daily">
+    <button id="favicon-panel-btn" class="favicon-panel-btn" type="button" aria-label="Open menu" title="Open menu">
+        <svg class="hamburger-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
         <span class="favicon-brand-name">akoko-daily</span>
     </button>
 
@@ -164,7 +169,6 @@
                         <label for="activity-time">Time:</label>
                         <input type="time" id="activity-time" required>
                     </div>
-                    <div id="checklist-time-note" class="checklist-time-note hidden">☑️ Checklist activity: tracked by Start/End Date &amp; steps — Time is not required.</div>
 
                     <label for="activity-description">Description:</label>
                     <textarea id="activity-description"></textarea>
@@ -210,6 +214,7 @@
                         <button type="button" id="add-subtask-btn" class="add-subtask-btn">+ Add</button>
                     </div>
                     <ul id="form-subtasks-list" class="form-subtasks-list"></ul>
+                    <div id="checklist-time-note" class="checklist-time-note hidden">☑️ Checklist activities stay in Today's section until every step is checked.</div>
 
                     <button type="submit">Add Activity</button>
                     <button type="button" id="cancel-edit-btn" class="cancel-edit-btn hidden">Cancel Edit</button>
