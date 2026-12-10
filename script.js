@@ -543,6 +543,7 @@ function revertTodayStreakIfNeeded() {
 
 // --- NOTIFICATION & 20-SECOND ALARM FUNCTIONS ---
 const enableNotificationsBtn = document.getElementById("enable-notifications-btn");
+const pushStatusTextEl = document.getElementById("push-status-text");
 
 function isIOSBrowser() {
     return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -564,6 +565,47 @@ function getMissingPushConfigMessage() {
     return "In-app alerts active. Add VAPID keys on Vercel for outside-app push.";
 }
 
+function updatePushStatusUI() {
+    if (!pushStatusTextEl) return;
+    pushStatusTextEl.classList.remove("ready", "warn");
+
+    if (!("Notification" in window)) {
+        if (isIOSBrowser() && !isStandalonePWA()) {
+            pushStatusTextEl.textContent = "📲 Add to Home Screen on iPhone for notifications.";
+            pushStatusTextEl.classList.add("warn");
+        } else {
+            pushStatusTextEl.textContent = "Notifications are not supported in this browser.";
+        }
+        return;
+    }
+    if (window.location.protocol === "file:") {
+        pushStatusTextEl.textContent = "Open via HTTPS to enable background push.";
+        return;
+    }
+    if (!pushConfigState.loaded) {
+        pushStatusTextEl.textContent = "Checking background push status...";
+        return;
+    }
+    if (!pushConfigState.configured) {
+        const missing = [];
+        if (!pushConfigState.hasRedis) missing.push("Upstash Redis");
+        if (!pushConfigState.hasVapid) missing.push("VAPID keys");
+        pushStatusTextEl.textContent = `⚠️ Closed-app push off: add ${missing.join(" & ")} on Vercel (+ 1-min cron).`;
+        pushStatusTextEl.classList.add("warn");
+        return;
+    }
+    if (Notification.permission !== "granted") {
+        pushStatusTextEl.textContent = "Tap Enable Notifications above for closed-app push.";
+        return;
+    }
+    if (activePushSubscription) {
+        pushStatusTextEl.textContent = "☁️ Closed-app push active (requires 1-min cron on Vercel URL).";
+        pushStatusTextEl.classList.add("ready");
+    } else {
+        pushStatusTextEl.textContent = "Syncing push subscription...";
+    }
+}
+
 function syncNotificationButton() {
     if (!enableNotificationsBtn) return;
     enableNotificationsBtn.classList.remove("enabled");
@@ -572,10 +614,12 @@ function syncNotificationButton() {
         enableNotificationsBtn.textContent = (isIOSBrowser() && !isStandalonePWA())
             ? "📲 Add to Home Screen (iOS)"
             : "ℹ️ Notifications Unsupported";
+        updatePushStatusUI();
         return;
     }
     if (window.location.protocol === "file:") {
         enableNotificationsBtn.textContent = "ℹ️ Open via HTTPS for Pop-ups";
+        updatePushStatusUI();
         return;
     }
     if (Notification.permission === "granted") {
@@ -586,6 +630,7 @@ function syncNotificationButton() {
     } else {
         enableNotificationsBtn.textContent = "🔔 Enable Notifications";
     }
+    updatePushStatusUI();
 }
 
 function requestNotificationPermission() {
@@ -646,7 +691,7 @@ if (enableNotificationsBtn) {
         requestNotificationPermission().then(function(perm) {
             syncNotificationButton();
             if (perm === "granted") {
-                syncPushRemindersNow().then(function(sub) {
+                syncPushRemindersNow(true).then(function(sub) {
                     const missingMsg = getMissingPushConfigMessage();
                     if (wasGranted) {
                         if (sub && pushConfigState.configured) {
@@ -1046,14 +1091,16 @@ function fetchPushConfig(force = false) {
             pushConfigState.hasVapid = Boolean(data && data.hasVapid);
             pushConfigState.hasRedis = Boolean(data && data.hasRedis);
             pushConfigState.publicKey = (data && data.publicKey) || "";
+            updatePushStatusUI();
             return pushConfigState;
         })
         .catch(function() {
+            updatePushStatusUI();
             return pushConfigState;
         });
 }
 
-function ensurePushSubscription(forceResubscribe = false) {
+function ensurePushSubscription(forceResubscribe = false, forceConfigRefresh = false) {
     if (
         window.location.protocol === "file:" ||
         !("serviceWorker" in navigator) ||
@@ -1061,16 +1108,22 @@ function ensurePushSubscription(forceResubscribe = false) {
         !("Notification" in window) ||
         Notification.permission !== "granted"
     ) {
-        return Promise.resolve(null);
+        return fetchPushConfig(forceConfigRefresh).then(function() {
+            return null;
+        });
     }
 
-    return fetchPushConfig().then(function(cfg) {
-        if (!cfg.configured || !cfg.publicKey) return null;
+    return fetchPushConfig(forceConfigRefresh).then(function(cfg) {
+        if (!cfg.configured || !cfg.publicKey) {
+            updatePushStatusUI();
+            return null;
+        }
         return navigator.serviceWorker.ready.then(function(reg) {
             swRegistration = reg;
             return reg.pushManager.getSubscription().then(function(existingSub) {
                 if (existingSub && !forceResubscribe) {
                     activePushSubscription = existingSub;
+                    updatePushStatusUI();
                     return existingSub;
                 }
                 const unsubPromise = (existingSub && forceResubscribe)
@@ -1082,6 +1135,7 @@ function ensurePushSubscription(forceResubscribe = false) {
                         applicationServerKey: urlBase64ToUint8Array(cfg.publicKey)
                     }).then(function(newSub) {
                         activePushSubscription = newSub;
+                        updatePushStatusUI();
                         return newSub;
                     });
                 });
@@ -1089,12 +1143,13 @@ function ensurePushSubscription(forceResubscribe = false) {
         });
     }).catch(function(error) {
         console.log("Push subscription skipped:", error);
+        updatePushStatusUI();
         return null;
     });
 }
 
-function syncPushRemindersNow() {
-    return ensurePushSubscription(false).then(function(sub) {
+function syncPushRemindersNow(forceConfigRefresh = false) {
+    return ensurePushSubscription(false, forceConfigRefresh).then(function(sub) {
         if (!sub) return null;
         return fetch("/api/push-sync", {
             method: "POST",
