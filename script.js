@@ -6,6 +6,16 @@ const dueModalShownAt = new WeakMap();
 let toastTimer = null;
 let lastCheckedMinute = "";
 let draftSubtasks = [];
+let swRegistration = null;
+let pushSyncTimer = null;
+let activePushSubscription = null;
+const pushConfigState = {
+    loaded: false,
+    configured: false,
+    hasVapid: false,
+    hasRedis: false,
+    publicKey: ""
+};
 
 const intro = document.getElementById("intro");
 intro.textContent = "Daily Moves: Mapped and Planned.";
@@ -172,12 +182,80 @@ function normalizeActivity(raw) {
     return activity;
 }
 
+function openActivitiesDB() {
+    if (!("indexedDB" in window)) {
+        return Promise.resolve(null);
+    }
+    return new Promise(function(resolve) {
+        try {
+            const req = window.indexedDB.open("akokoSchedulerDB", 1);
+            req.onupgradeneeded = function(event) {
+                const db = event.target.result;
+                if (!db.objectStoreNames.contains("state")) {
+                    db.createObjectStore("state");
+                }
+            };
+            req.onsuccess = function() {
+                resolve(req.result);
+            };
+            req.onerror = function() {
+                resolve(null);
+            };
+        } catch (e) {
+            resolve(null);
+        }
+    });
+}
+
+function saveActivitiesToIDB(activities) {
+    openActivitiesDB().then(function(db) {
+        if (!db) return;
+        try {
+            const tx = db.transaction("state", "readwrite");
+            tx.objectStore("state").put(activities, "savedActivities");
+            tx.oncomplete = function() {
+                try { db.close(); } catch (e) {}
+            };
+            tx.onerror = function() {
+                try { db.close(); } catch (e) {}
+            };
+        } catch (e) {
+            try { db.close(); } catch (err) {}
+        }
+    });
+}
+
+function loadActivitiesFromIDB() {
+    return openActivitiesDB().then(function(db) {
+        if (!db) return null;
+        return new Promise(function(resolve) {
+            try {
+                const tx = db.transaction("state", "readonly");
+                const getReq = tx.objectStore("state").get("savedActivities");
+                getReq.onsuccess = function() {
+                    const result = getReq.result;
+                    try { db.close(); } catch (e) {}
+                    resolve(Array.isArray(result) ? result : null);
+                };
+                getReq.onerror = function() {
+                    try { db.close(); } catch (e) {}
+                    resolve(null);
+                };
+            } catch (e) {
+                try { db.close(); } catch (err) {}
+                resolve(null);
+            }
+        });
+    });
+}
+
 function saveActivities() {
     try {
         localStorage.setItem("savedActivities", JSON.stringify(myActivities));
     } catch (error) {
         console.error("Failed to save activities:", error);
     }
+    saveActivitiesToIDB(myActivities);
     if (typeof schedulePushSync === "function") {
         schedulePushSync();
     }
@@ -975,17 +1053,6 @@ if (testAlarmBtn) {
         }
     });
 }
-
-let swRegistration = null;
-let pushSyncTimer = null;
-let activePushSubscription = null;
-const pushConfigState = {
-    loaded: false,
-    configured: false,
-    hasVapid: false,
-    hasRedis: false,
-    publicKey: ""
-};
 
 if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").then(function(reg) {
@@ -2757,6 +2824,10 @@ if (savedData) {
         console.error("Failed to parse saved activities:", error);
     }
 }
+
+if (navigator.storage && typeof navigator.storage.persist === "function") {
+    navigator.storage.persist().catch(function() {});
+}
 function findActivityFromNotifyPayload(payload) {
     if (!payload) return null;
     const key = payload.activityKey || payload.reminderId || "";
@@ -2835,6 +2906,19 @@ document.addEventListener("visibilitychange", function() {
 });
 window.addEventListener("focus", checkForNotifications);
 applyPendingNotificationActions().then(function() {
+    if (savedData === null) {
+        return loadActivitiesFromIDB().then(function(idbActivities) {
+            if (Array.isArray(idbActivities) && idbActivities.length > 0 && myActivities.length === 0) {
+                myActivities = idbActivities.map(normalizeActivity).filter(Boolean);
+                try {
+                    localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+                } catch (e) {}
+                rollOverRecurringActivities();
+                redrawAll();
+            }
+        });
+    }
+}).then(function() {
     checkForNotifications();
     syncPushRemindersNow();
 });
