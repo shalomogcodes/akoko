@@ -1,4 +1,5 @@
-const CACHE_NAME = "akoko-daily-v8";
+const CACHE_NAME = "akoko-daily-v9";
+const PENDING_ACTIONS_CACHE = "akoko-pending-actions";
 const APP_ASSETS = [
     "./",
     "./index.html",
@@ -60,6 +61,22 @@ self.addEventListener("fetch", function(event) {
     );
 });
 
+function buildSwNotificationActions(allowDone) {
+    const actions = [
+        { action: "snooze-5", title: "⏰ Snooze 5m" }
+    ];
+    if (allowDone) {
+        actions.push({ action: "done", title: "✅ Done" });
+    }
+    actions.push({ action: "snooze-10", title: "⏰ Snooze 10m" });
+    actions.push({ action: "cancel", title: "✖ Cancel" });
+
+    const maxActions = (typeof Notification !== "undefined" && typeof Notification.maxActions === "number" && Notification.maxActions > 0)
+        ? Notification.maxActions
+        : actions.length;
+    return actions.slice(0, maxActions);
+}
+
 self.addEventListener("push", function(event) {
     let payload = {};
     if (event.data) {
@@ -79,8 +96,13 @@ self.addEventListener("push", function(event) {
         tag: payload.tag || "akoko-push",
         renotify: true,
         requireInteraction: true,
+        actions: payload.tag === "akoko-test-push" ? [] : buildSwNotificationActions(!payload.hasIncompleteChecklist),
         data: {
-            url: payload.url || "./"
+            url: payload.url || "./",
+            deviceId: payload.deviceId || "",
+            reminderId: payload.reminderId || "",
+            activityKey: payload.activityKey || "",
+            tag: payload.tag || "akoko-push"
         }
     };
 
@@ -89,9 +111,67 @@ self.addEventListener("push", function(event) {
     );
 });
 
+async function queuePendingNotificationAction(entry) {
+    try {
+        const cache = await caches.open(PENDING_ACTIONS_CACHE);
+        const reqUrl = `/_akoko_pending_action_${Date.now()}_${Math.random().toString(36).slice(2)}.json`;
+        await cache.put(
+            new Request(reqUrl),
+            new Response(JSON.stringify(entry), {
+                headers: { "Content-Type": "application/json" }
+            })
+        );
+    } catch (e) {}
+}
+
 self.addEventListener("notificationclick", function(event) {
     event.notification.close();
-    const targetUrl = (event.notification.data && event.notification.data.url) || "./";
+    const data = event.notification.data || {};
+    const targetUrl = data.url || "./";
+    const action = event.action || "";
+
+    if (action === "snooze-5" || action === "snooze-10" || action === "done" || action === "cancel") {
+        event.waitUntil((async function() {
+            const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+            const msg = {
+                type: "AKOKO_NOTIFY_ACTION",
+                action: action,
+                activityKey: data.activityKey || "",
+                reminderId: data.reminderId || "",
+                tag: event.notification.tag || data.tag || "",
+                actionAt: Date.now()
+            };
+
+            if (clientList.length > 0) {
+                clientList[0].postMessage(msg);
+                if (action === "cancel" && clientList.length > 1) {
+                    for (let i = 1; i < clientList.length; i++) {
+                        clientList[i].postMessage(msg);
+                    }
+                }
+                return;
+            }
+
+            if (action !== "cancel") {
+                await queuePendingNotificationAction(msg);
+            }
+            if (data.deviceId && (data.reminderId || data.activityKey)) {
+                try {
+                    await fetch("/api/push-action", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            deviceId: data.deviceId,
+                            reminderId: data.reminderId || data.activityKey,
+                            action: action
+                        })
+                    });
+                } catch (e) {}
+            }
+        })());
+        return;
+    }
+
     event.waitUntil(
         self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(clientList) {
             for (const client of clientList) {

@@ -2,6 +2,7 @@ let myActivities = [];
 let editingActivity = null;
 let isReopeningActivity = false;
 let activeDueActivities = [];
+const dueModalShownAt = new WeakMap();
 let toastTimer = null;
 let lastCheckedMinute = "";
 let draftSubtasks = [];
@@ -981,6 +982,13 @@ function urlBase64ToUint8Array(base64String) {
     return outputArray;
 }
 
+function getActivityKey(activity) {
+    if (!activity) return "";
+    const dueDateStr = getEffectiveEndDate(activity);
+    const offset = activity.reminderMinutes || 0;
+    return `${dueDateStr}|${activity.time}|${offset}|${activity.name}`;
+}
+
 function getReminderTag(activity) {
     const offset = activity.reminderMinutes || 0;
     const dueDateStr = getEffectiveEndDate(activity);
@@ -997,7 +1005,7 @@ function buildPushReminders() {
         const offset = activity.reminderMinutes || 0;
         const triggerAt = dueDt.getTime() - offset * 60000;
         const dueDateStr = getEffectiveEndDate(activity);
-        const id = `${dueDateStr}|${activity.time}|${offset}|${activity.name}`;
+        const id = getActivityKey(activity);
         const title = offset > 0
             ? `⏰ Upcoming in ${offset} min: ${activity.name}`
             : `⏰ Reminder: ${activity.name}`;
@@ -1007,9 +1015,11 @@ function buildPushReminders() {
 
         reminders.push({
             id,
+            activityKey: id,
             title,
             body,
             tag: getReminderTag(activity),
+            hasIncompleteChecklist: hasIncompleteChecklist(activity),
             triggerAt,
             dueAt: dueDt.getTime()
         });
@@ -1140,22 +1150,55 @@ function sendTestServerPush(sub) {
     });
 }
 
-const NOTIFY_AUTO_CLOSE_MS = 10000;
+const NOTIFY_AUTO_CLOSE_MS = 90000;
+const TEST_NOTIFY_AUTO_CLOSE_MS = 12000;
+
+function buildNotificationActions(allowDone) {
+    const actions = [
+        { action: "snooze-5", title: "⏰ Snooze 5m" }
+    ];
+    if (allowDone) {
+        actions.push({ action: "done", title: "✅ Done" });
+    }
+    actions.push({ action: "snooze-10", title: "⏰ Snooze 10m" });
+    actions.push({ action: "cancel", title: "✖ Cancel" });
+
+    const maxActions = (typeof Notification !== "undefined" && typeof Notification.maxActions === "number" && Notification.maxActions > 0)
+        ? Notification.maxActions
+        : actions.length;
+    return actions.slice(0, maxActions);
+}
+
+function closeDesktopNotificationsByTag(tag) {
+    if (!tag || !("serviceWorker" in navigator) || window.location.protocol === "file:") return;
+    const regPromise = (swRegistration && swRegistration.active)
+        ? Promise.resolve(swRegistration)
+        : navigator.serviceWorker.ready;
+    regPromise.then(function(reg) {
+        return reg.getNotifications({ tag: tag }).then(function(list) {
+            list.forEach(function(n) { n.close(); });
+        });
+    }).catch(function() {});
+}
 
 function showWindowNotificationFallback(title, options) {
+    const { actions, data, ...safeOptions } = options || {};
+    const autoCloseMs = options && options.tag === "akoko-test-notify"
+        ? TEST_NOTIFY_AUTO_CLOSE_MS
+        : NOTIFY_AUTO_CLOSE_MS;
     try {
-        const notification = new Notification(title, options);
+        const notification = new Notification(title, safeOptions);
         notification.onclick = function() {
             window.focus();
             notification.close();
         };
         setTimeout(function() {
             try { notification.close(); } catch (e) {}
-        }, NOTIFY_AUTO_CLOSE_MS);
+        }, autoCloseMs);
     } catch (error) {
         try {
             const fallback = new Notification(title, {
-                body: options.body
+                body: safeOptions.body
             });
             fallback.onclick = function() {
                 window.focus();
@@ -1163,14 +1206,14 @@ function showWindowNotificationFallback(title, options) {
             };
             setTimeout(function() {
                 try { fallback.close(); } catch (e) {}
-            }, NOTIFY_AUTO_CLOSE_MS);
+            }, autoCloseMs);
         } catch (fallbackError) {
             console.log("Notification failed:", fallbackError);
         }
     }
 }
 
-function showDesktopNotification(title, body, tag) {
+function showDesktopNotification(title, body, tag, extraData = {}) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
 
     const options = {
@@ -1178,12 +1221,24 @@ function showDesktopNotification(title, body, tag) {
         icon: "favicon.ico",
         badge: "favicon.ico",
         vibrate: [250, 150, 250],
-        requireInteraction: true
+        requireInteraction: true,
+        data: {
+            url: "./",
+            deviceId: getDeviceId(),
+            reminderId: extraData.activityKey || tag || "",
+            activityKey: extraData.activityKey || "",
+            tag: tag || ""
+        }
     };
     if (tag) {
         options.tag = tag;
         options.renotify = true;
     }
+    if (extraData && extraData.withActions) {
+        options.actions = buildNotificationActions(!extraData.hasIncompleteChecklist);
+    }
+
+    const autoCloseMs = tag === "akoko-test-notify" ? TEST_NOTIFY_AUTO_CLOSE_MS : NOTIFY_AUTO_CLOSE_MS;
 
     if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
         const regPromise = (swRegistration && swRegistration.active)
@@ -1197,7 +1252,7 @@ function showDesktopNotification(title, body, tag) {
                     reg.getNotifications(tag ? { tag: tag } : undefined).then(function(list) {
                         list.forEach(function(n) { n.close(); });
                     }).catch(function() {});
-                }, NOTIFY_AUTO_CLOSE_MS);
+                }, autoCloseMs);
             });
         }).catch(function() {
             showWindowNotificationFallback(title, options);
@@ -1209,7 +1264,11 @@ function showDesktopNotification(title, body, tag) {
 
 function sendNotification(title, body, activity) {
     const tag = activity ? getReminderTag(activity) : undefined;
-    showDesktopNotification(title, body, tag);
+    showDesktopNotification(title, body, tag, activity ? {
+        withActions: true,
+        activityKey: getActivityKey(activity),
+        hasIncompleteChecklist: hasIncompleteChecklist(activity)
+    } : {});
 }
 
 function getNotifyHintMessage() {
@@ -1304,10 +1363,19 @@ function renderDueModalCards() {
             markActivityDone(activity);
         });
 
+        const dismissBtn = document.createElement("button");
+        dismissBtn.type = "button";
+        dismissBtn.className = "dismiss-btn-modal";
+        dismissBtn.textContent = "Cancel";
+        dismissBtn.addEventListener("click", function() {
+            removeDueActivity(activity);
+        });
+
         buttonsEl.appendChild(stopBtn);
         buttonsEl.appendChild(snooze5Btn);
         buttonsEl.appendChild(snooze10Btn);
         buttonsEl.appendChild(doneBtn);
+        buttonsEl.appendChild(dismissBtn);
 
         card.appendChild(titleEl);
         card.appendChild(descEl);
@@ -1322,6 +1390,10 @@ function renderDueModalCards() {
 }
 
 function removeDueActivity(activity) {
+    if (activity) {
+        dueModalShownAt.delete(activity);
+        closeDesktopNotificationsByTag(getReminderTag(activity));
+    }
     const idx = activeDueActivities.indexOf(activity);
     if (idx !== -1) {
         activeDueActivities.splice(idx, 1);
@@ -1636,7 +1708,7 @@ function markActivityDone(targetActivity) {
     }
 }
 
-function snoozeActivity(minutes, targetActivity) {
+function snoozeActivity(minutes, targetActivity, baseTimeMs = Date.now()) {
     const activity = targetActivity || activeDueActivities[0];
     if (!activity) return;
     const mins = parseInt(minutes, 10);
@@ -1655,8 +1727,8 @@ function snoozeActivity(minutes, targetActivity) {
         }
     }
 
-    const snoozeUntil = new Date();
-    snoozeUntil.setMinutes(snoozeUntil.getMinutes() + mins);
+    const startMs = Number.isFinite(baseTimeMs) ? baseTimeMs : Date.now();
+    const snoozeUntil = new Date(startMs + mins * 60000);
     
     const newHours = snoozeUntil.getHours().toString().padStart(2, '0');
     const newMinutes = snoozeUntil.getMinutes().toString().padStart(2, '0');
@@ -1715,6 +1787,25 @@ function checkForNotifications() {
         lastCheckedMinute = currentMinuteKey;
     }
 
+    const nowMs = now.getTime();
+    const DUE_MODAL_GRACE_AFTER_DUE_MS = 60000;
+    const DUE_MODAL_MIN_DISPLAY_MS = 30000;
+    const expiredModalActivities = activeDueActivities.filter(function(act) {
+        const dueDt = getActivityDateTime(act);
+        if (!dueDt) return false;
+        const shownAt = dueModalShownAt.get(act) || nowMs;
+        return nowMs > dueDt.getTime() + DUE_MODAL_GRACE_AFTER_DUE_MS &&
+            (nowMs - shownAt) >= DUE_MODAL_MIN_DISPLAY_MS;
+    });
+    if (expiredModalActivities.length > 0) {
+        expiredModalActivities.forEach(function(act) {
+            dueModalShownAt.delete(act);
+            const idx = activeDueActivities.indexOf(act);
+            if (idx !== -1) activeDueActivities.splice(idx, 1);
+        });
+        renderDueModalCards();
+    }
+
     const startOfTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     let didNotify = false;
 
@@ -1743,6 +1834,7 @@ function checkForNotifications() {
             didNotify = true;
             if (!activeDueActivities.includes(activity)) {
                 activeDueActivities.push(activity);
+                dueModalShownAt.set(activity, nowMs);
             }
         }
     });
@@ -2610,14 +2702,84 @@ if (savedData) {
         console.error("Failed to parse saved activities:", error);
     }
 }
+function findActivityFromNotifyPayload(payload) {
+    if (!payload) return null;
+    const key = payload.activityKey || payload.reminderId || "";
+    const tag = payload.tag || "";
+    return myActivities.find(function(act) {
+        if (act.isCompleted) return false;
+        if (key && getActivityKey(act) === key) return true;
+        if (tag && getReminderTag(act) === tag) return true;
+        return false;
+    }) || null;
+}
+
+function handleNotificationAction(payload) {
+    if (!payload || !payload.action) return;
+    const target = findActivityFromNotifyPayload(payload);
+
+    if (payload.action === "cancel") {
+        if (target) {
+            removeDueActivity(target);
+        } else {
+            activeDueActivities = [];
+            renderDueModalCards();
+        }
+        return;
+    }
+
+    if (!target) return;
+
+    if (payload.action === "snooze-5") {
+        snoozeActivity(5, target, payload.actionAt);
+    } else if (payload.action === "snooze-10") {
+        snoozeActivity(10, target, payload.actionAt);
+    } else if (payload.action === "done") {
+        if (hasIncompleteChecklist(target)) {
+            showToast("Complete all checklist steps before marking this activity as done!");
+            return;
+        }
+        stopAlarm(false);
+        completeActivity(target);
+    }
+}
+
+function applyPendingNotificationActions() {
+    if (!("caches" in window)) return Promise.resolve();
+    return caches.open("akoko-pending-actions").then(function(cache) {
+        return cache.keys().then(function(requests) {
+            if (!requests || requests.length === 0) return;
+            return Promise.all(requests.map(function(req) {
+                return cache.match(req).then(function(res) {
+                    return res ? res.json().catch(function() { return null; }) : null;
+                }).then(function(entry) {
+                    return cache.delete(req).then(function() { return entry; });
+                });
+            })).then(function(entries) {
+                entries.filter(Boolean).forEach(handleNotificationAction);
+            });
+        });
+    }).catch(function() {});
+}
+
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", function(event) {
+        if (event.data && event.data.type === "AKOKO_NOTIFY_ACTION") {
+            handleNotificationAction(event.data);
+        }
+    });
+}
+
 rollOverRecurringActivities();
 redrawAll();
 setInterval(checkForNotifications, 5000);
 document.addEventListener("visibilitychange", function() {
     if (!document.hidden) {
-        checkForNotifications();
+        applyPendingNotificationActions().then(checkForNotifications);
     }
 });
 window.addEventListener("focus", checkForNotifications);
-checkForNotifications();
-syncPushRemindersNow();
+applyPendingNotificationActions().then(function() {
+    checkForNotifications();
+    syncPushRemindersNow();
+});

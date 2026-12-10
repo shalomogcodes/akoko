@@ -80,9 +80,11 @@ module.exports = async function handler(req, res) {
             const alreadySentAt = existingSentMap[id] || null;
             normalizedReminders.push({
                 id,
+                activityKey: typeof item.activityKey === "string" ? item.activityKey.slice(0, 220) : id,
                 title,
                 body: typeof item.body === "string" ? item.body.slice(0, 300) : "It's time for this activity!",
                 tag: typeof item.tag === "string" ? item.tag.slice(0, 160) : id,
+                hasIncompleteChecklist: Boolean(item.hasIncompleteChecklist),
                 triggerAt,
                 dueAt: Number.isFinite(dueAt) ? dueAt : triggerAt,
                 sentAt: alreadySentAt

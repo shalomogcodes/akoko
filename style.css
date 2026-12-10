@@ -791,6 +791,8 @@ h2 {
 .modal-buttons button:disabled { opacity: 0.45; cursor: not-allowed; transform: none !important; }
 .snooze-btn { background-color: #fdcb6e; color: #2d3436; border: none; border-radius: 6px; padding: 9px 12px; font-weight: bold; font-size: 12px; cursor: pointer; }
 .done-btn-modal { background-color: #4CAF50; color: white; }
+.dismiss-btn-modal { background-color: #636e72; color: white; }
+.dismiss-btn-modal:hover:not(:disabled) { background-color: #535c60; }
 .stop-alarm-btn { background-color: #ff4d4d; color: white; }
 .stop-alarm-btn.hidden { display: none; }
 @keyframes alarmPulse {
