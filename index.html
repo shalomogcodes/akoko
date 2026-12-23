@@ -25,9 +25,6 @@
         </svg>
         <span class="favicon-brand-name">akoko-daily</span>
     </button>
-    <button id="header-install-btn" class="header-install-btn hidden" type="button" aria-label="Install app to home screen" title="Download app to home screen">
-        📲 Install App
-    </button>
 
     <!-- Left Floating Side Panel -->
     <div id="side-panel-backdrop" class="side-panel-backdrop"></div>
@@ -95,8 +92,8 @@
                 <button type="button" id="import-btn" class="sidebar-menu-btn">
                     <span>📤</span><span>Restore Backup</span>
                 </button>
-                <button type="button" id="install-app-btn" class="sidebar-menu-btn hidden">
-                    <span>📲</span><span>Download App</span>
+                <button type="button" id="install-app-btn" class="sidebar-menu-btn">
+                    <span id="install-app-icon">📲</span><span id="install-app-label">Install App</span>
                 </button>
                 <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
             </div>

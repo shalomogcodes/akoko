@@ -420,12 +420,14 @@ if (mobileFormBackdrop) {
 
 let deferredInstallPrompt = null;
 const installAppBtn = document.getElementById("install-app-btn");
-const headerInstallBtn = document.getElementById("header-install-btn");
+const installAppIconEl = document.getElementById("install-app-icon");
+const installAppLabelEl = document.getElementById("install-app-label");
 const installModalEl = document.getElementById("install-modal");
 const installModalTitleEl = document.getElementById("install-modal-title");
 const installModalSubtitleEl = document.getElementById("install-modal-subtitle");
 const installStepsListEl = document.getElementById("install-steps-list");
 const installModalCloseBtn = document.getElementById("install-modal-close-btn");
+const APP_INSTALLED_KEY = "akokoAppInstalled";
 
 function isIOSBrowser() {
     return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -440,14 +442,44 @@ function isStandalonePWA() {
     return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 }
 
-function syncInstallButtons() {
-    const installed = isStandalonePWA();
-    const showInstall = !installed && window.location.protocol !== "file:";
-    if (installAppBtn) {
-        installAppBtn.classList.toggle("hidden", !showInstall);
+function isAppMarkedInstalled() {
+    if (isStandalonePWA()) {
+        try { localStorage.setItem(APP_INSTALLED_KEY, "true"); } catch (e) {}
+        return true;
     }
-    if (headerInstallBtn) {
-        headerInstallBtn.classList.toggle("hidden", !showInstall);
+    try {
+        return localStorage.getItem(APP_INSTALLED_KEY) === "true";
+    } catch (e) {
+        return false;
+    }
+}
+
+function setAppInstalledFlag(isInstalled) {
+    try {
+        if (isInstalled) {
+            localStorage.setItem(APP_INSTALLED_KEY, "true");
+        } else {
+            localStorage.removeItem(APP_INSTALLED_KEY);
+        }
+    } catch (e) {}
+}
+
+function syncInstallButtons() {
+    if (!installAppBtn) return;
+    if (window.location.protocol === "file:") {
+        installAppBtn.classList.add("hidden");
+        return;
+    }
+    installAppBtn.classList.remove("hidden");
+
+    const installed = isAppMarkedInstalled();
+    installAppBtn.classList.toggle("installed", installed);
+    installAppBtn.disabled = installed;
+    if (installAppIconEl && installAppLabelEl) {
+        installAppIconEl.textContent = installed ? "✅" : "📲";
+        installAppLabelEl.textContent = installed ? "App Installed" : "Install App";
+    } else {
+        installAppBtn.textContent = installed ? "✅ App Installed" : "📲 Install App";
     }
 }
 
@@ -496,12 +528,20 @@ function openInstallModal() {
 }
 
 function triggerAppInstall() {
+    if (isAppMarkedInstalled()) {
+        showToast("App is already installed on this device!");
+        return;
+    }
     if (deferredInstallPrompt) {
         deferredInstallPrompt.prompt();
-        deferredInstallPrompt.userChoice.finally(function() {
+        deferredInstallPrompt.userChoice.then(function(choice) {
+            if (choice && choice.outcome === "accepted") {
+                setAppInstalledFlag(true);
+                showToast("App installed!");
+            }
+        }).finally(function() {
             deferredInstallPrompt = null;
             syncInstallButtons();
-            closeSidePanel();
         });
         return;
     }
@@ -512,21 +552,20 @@ function triggerAppInstall() {
 window.addEventListener("beforeinstallprompt", function(event) {
     event.preventDefault();
     deferredInstallPrompt = event;
+    setAppInstalledFlag(false);
     syncInstallButtons();
 });
 
 window.addEventListener("appinstalled", function() {
     deferredInstallPrompt = null;
+    setAppInstalledFlag(true);
     syncInstallButtons();
     closeInstallModal();
-    showToast("akoko-daily installed!");
+    showToast("App installed!");
 });
 
 if (installAppBtn) {
     installAppBtn.addEventListener("click", triggerAppInstall);
-}
-if (headerInstallBtn) {
-    headerInstallBtn.addEventListener("click", triggerAppInstall);
 }
 if (installModalCloseBtn) {
     installModalCloseBtn.addEventListener("click", closeInstallModal);

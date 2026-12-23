@@ -1,4 +1,4 @@
-const CACHE_NAME = "akoko-daily-v12";
+const CACHE_NAME = "akoko-daily-v13";
 const PENDING_ACTIONS_CACHE = "akoko-pending-actions";
 const APP_ASSETS = [
     "./",
