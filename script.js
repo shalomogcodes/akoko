@@ -420,37 +420,132 @@ if (mobileFormBackdrop) {
 
 let deferredInstallPrompt = null;
 const installAppBtn = document.getElementById("install-app-btn");
+const headerInstallBtn = document.getElementById("header-install-btn");
+const installModalEl = document.getElementById("install-modal");
+const installModalTitleEl = document.getElementById("install-modal-title");
+const installModalSubtitleEl = document.getElementById("install-modal-subtitle");
+const installStepsListEl = document.getElementById("install-steps-list");
+const installModalCloseBtn = document.getElementById("install-modal-close-btn");
+
+function isIOSBrowser() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isAndroidBrowser() {
+    return /Android/i.test(navigator.userAgent);
+}
+
+function isStandalonePWA() {
+    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function syncInstallButtons() {
+    const installed = isStandalonePWA();
+    const showInstall = !installed && window.location.protocol !== "file:";
+    if (installAppBtn) {
+        installAppBtn.classList.toggle("hidden", !showInstall);
+    }
+    if (headerInstallBtn) {
+        headerInstallBtn.classList.toggle("hidden", !showInstall);
+    }
+}
+
+function closeInstallModal() {
+    if (installModalEl) {
+        installModalEl.classList.add("hidden");
+    }
+}
+
+function openInstallModal() {
+    if (!installModalEl || !installStepsListEl) return;
+    let steps = [];
+    if (isIOSBrowser()) {
+        if (installModalTitleEl) installModalTitleEl.textContent = "📲 Add akoko-daily to iPhone/iPad";
+        if (installModalSubtitleEl) installModalSubtitleEl.textContent = "Install directly from Safari onto your Home Screen (also required for iPhone notifications).";
+        steps = [
+            "Open this page in Safari (if you are in another app/browser).",
+            "Tap the Share button (the square with an arrow pointing up) at the bottom or top bar.",
+            "Scroll down and tap \"Add to Home Screen\", then tap \"Add\"."
+        ];
+    } else if (isAndroidBrowser()) {
+        if (installModalTitleEl) installModalTitleEl.textContent = "📲 Install akoko-daily on Android";
+        if (installModalSubtitleEl) installModalSubtitleEl.textContent = "Add akoko-daily to your phone's home screen so it launches like a native app.";
+        steps = [
+            "Tap the browser menu button (⋮ in Chrome/Edge or ≡ in Samsung Internet) at the corner of the screen.",
+            "Tap \"Add to Home screen\" or \"Install app\".",
+            "Tap \"Install\" or \"Add\" to place the akoko-daily icon on your phone home screen."
+        ];
+    } else {
+        if (installModalTitleEl) installModalTitleEl.textContent = "📲 Install akoko-daily on Desktop";
+        if (installModalSubtitleEl) installModalSubtitleEl.textContent = "Save akoko-daily to your desktop/Start Menu for one-click launch.";
+        steps = [
+            "Click the Install icon (⊕ or monitor with arrow) on the right side of Chrome or Edge's address bar.",
+            "Or open the browser menu (⋮ / ⋯) → \"Cast, save, and share\" → \"Install akoko-daily\".",
+            "Click \"Install\" to add the shortcut to your desktop or app launcher."
+        ];
+    }
+
+    installStepsListEl.innerHTML = "";
+    steps.forEach(function(stepText) {
+        const li = document.createElement("li");
+        li.textContent = stepText;
+        installStepsListEl.appendChild(li);
+    });
+    installModalEl.classList.remove("hidden");
+}
+
+function triggerAppInstall() {
+    if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.finally(function() {
+            deferredInstallPrompt = null;
+            syncInstallButtons();
+            closeSidePanel();
+        });
+        return;
+    }
+    closeSidePanel();
+    openInstallModal();
+}
 
 window.addEventListener("beforeinstallprompt", function(event) {
     event.preventDefault();
     deferredInstallPrompt = event;
-    if (installAppBtn) {
-        installAppBtn.classList.remove("hidden");
-    }
+    syncInstallButtons();
 });
 
 window.addEventListener("appinstalled", function() {
     deferredInstallPrompt = null;
-    if (installAppBtn) {
-        installAppBtn.classList.add("hidden");
-    }
+    syncInstallButtons();
+    closeInstallModal();
     showToast("akoko-daily installed!");
 });
 
 if (installAppBtn) {
-    installAppBtn.addEventListener("click", function() {
-        if (!deferredInstallPrompt) return;
-        deferredInstallPrompt.prompt();
-        deferredInstallPrompt.userChoice.finally(function() {
-            deferredInstallPrompt = null;
-            installAppBtn.classList.add("hidden");
-            closeSidePanel();
-        });
+    installAppBtn.addEventListener("click", triggerAppInstall);
+}
+if (headerInstallBtn) {
+    headerInstallBtn.addEventListener("click", triggerAppInstall);
+}
+if (installModalCloseBtn) {
+    installModalCloseBtn.addEventListener("click", closeInstallModal);
+}
+if (installModalEl) {
+    installModalEl.addEventListener("click", function(event) {
+        if (event.target === installModalEl) {
+            closeInstallModal();
+        }
     });
 }
+syncInstallButtons();
 
 document.addEventListener("keydown", function(event) {
     if (event.key !== "Escape") return;
+    if (installModalEl && !installModalEl.classList.contains("hidden")) {
+        closeInstallModal();
+        return;
+    }
     const confirmOpen = document.getElementById("confirm-modal") && !document.getElementById("confirm-modal").classList.contains("hidden");
     if (confirmOpen) return;
     if (sidePanel && sidePanel.classList.contains("open")) {
@@ -622,15 +717,6 @@ function revertTodayStreakIfNeeded() {
 // --- NOTIFICATION & 20-SECOND ALARM FUNCTIONS ---
 const enableNotificationsBtn = document.getElementById("enable-notifications-btn");
 const pushStatusTextEl = document.getElementById("push-status-text");
-
-function isIOSBrowser() {
-    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-}
-
-function isStandalonePWA() {
-    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-}
 
 function getMissingPushConfigMessage() {
     if (!pushConfigState.loaded || pushConfigState.configured) return "";
@@ -1340,8 +1426,8 @@ function showDesktopNotification(title, body, tag, extraData = {}) {
 
     const options = {
         body: body || "It's time for this activity!",
-        icon: "favicon.ico",
-        badge: "favicon.ico",
+        icon: "icon-192.png",
+        badge: "icon-192.png",
         vibrate: [250, 150, 250],
         requireInteraction: true,
         data: {

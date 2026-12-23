@@ -1,4 +1,4 @@
-const CACHE_NAME = "akoko-daily-v11";
+const CACHE_NAME = "akoko-daily-v12";
 const PENDING_ACTIONS_CACHE = "akoko-pending-actions";
 const APP_ASSETS = [
     "./",
@@ -7,7 +7,9 @@ const APP_ASSETS = [
     "./script.js",
     "./manifest.json",
     "./favicon.ico",
-    "./icon.svg"
+    "./icon.svg",
+    "./icon-192.png",
+    "./icon-512.png"
 ];
 
 self.addEventListener("install", function(event) {
@@ -90,8 +92,8 @@ self.addEventListener("push", function(event) {
     const title = payload.title || "⏰ akoko-daily";
     const options = {
         body: payload.body || "It's time for this activity!",
-        icon: "./favicon.ico",
-        badge: "./favicon.ico",
+        icon: "./icon-192.png",
+        badge: "./icon-192.png",
         vibrate: [250, 150, 250],
         tag: payload.tag || "akoko-push",
         renotify: true,

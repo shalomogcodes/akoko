@@ -11,7 +11,8 @@
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
-    <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
 </head>
 
 <body>
@@ -23,6 +24,9 @@
             <line x1="3" y1="18" x2="21" y2="18"/>
         </svg>
         <span class="favicon-brand-name">akoko-daily</span>
+    </button>
+    <button id="header-install-btn" class="header-install-btn hidden" type="button" aria-label="Install app to home screen" title="Download app to home screen">
+        📲 Install App
     </button>
 
     <!-- Left Floating Side Panel -->
@@ -92,7 +96,7 @@
                     <span>📤</span><span>Restore Backup</span>
                 </button>
                 <button type="button" id="install-app-btn" class="sidebar-menu-btn hidden">
-                    <span>📲</span><span>Install App</span>
+                    <span>📲</span><span>Download App</span>
                 </button>
                 <input type="file" id="import-file-input" accept=".json,.csv" class="hidden">
             </div>
@@ -277,6 +281,18 @@
                 <div class="modal-buttons">
                     <button id="confirm-cancel-btn" class="cancel-btn-modal" type="button">Cancel</button>
                     <button id="confirm-ok-btn" class="confirm-btn-modal" type="button">Confirm</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Install App Guide Modal -->
+        <div id="install-modal" class="modal-overlay confirm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+            <div class="modal-content install-modal-content">
+                <h3 id="install-modal-title">📲 Download akoko-daily</h3>
+                <p id="install-modal-subtitle">Add akoko-daily to your phone or desktop for quick launch and full-screen mode.</p>
+                <ol id="install-steps-list" class="install-steps-list"></ol>
+                <div class="modal-buttons">
+                    <button id="install-modal-close-btn" class="confirm-btn-modal done" type="button">Got it</button>
                 </div>
             </div>
         </div>
