@@ -1402,13 +1402,13 @@ const TEST_NOTIFY_AUTO_CLOSE_MS = 12000;
 
 function buildNotificationActions(allowDone) {
     const actions = [
-        { action: "snooze-5", title: "⏰ Snooze 5m" }
+        { action: "snooze-5", title: "⏰ +5m" }
     ];
     if (allowDone) {
         actions.push({ action: "done", title: "✅ Done" });
     }
-    actions.push({ action: "snooze-10", title: "⏰ Snooze 10m" });
     actions.push({ action: "cancel", title: "✖ Cancel" });
+    actions.push({ action: "snooze-10", title: "⏰ +10m" });
 
     const maxActions = (typeof Notification !== "undefined" && typeof Notification.maxActions === "number" && Notification.maxActions > 0)
         ? Notification.maxActions
