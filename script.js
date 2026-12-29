@@ -2970,7 +2970,10 @@ function handleNotificationAction(payload) {
     const target = findActivityFromNotifyPayload(payload);
 
     if (payload.action === "cancel") {
+        stopAlarm(false);
         if (target) {
+            target.notified = true;
+            saveActivities();
             removeDueActivity(target);
         } else {
             activeDueActivities = [];
@@ -3023,27 +3026,31 @@ if ("serviceWorker" in navigator) {
 
 rollOverRecurringActivities();
 redrawAll();
+const initialPersistenceLoad = savedData === null
+    ? loadActivitiesFromIDB().then(function(idbActivities) {
+        if (Array.isArray(idbActivities) && idbActivities.length > 0 && myActivities.length === 0) {
+            myActivities = idbActivities.map(normalizeActivity).filter(Boolean);
+            try {
+                localStorage.setItem("savedActivities", JSON.stringify(myActivities));
+            } catch (e) {}
+            rollOverRecurringActivities();
+            redrawAll();
+        }
+    })
+    : Promise.resolve();
+
 setInterval(checkForNotifications, 5000);
 document.addEventListener("visibilitychange", function() {
     if (!document.hidden) {
         applyPendingNotificationActions().then(checkForNotifications);
     }
 });
-window.addEventListener("focus", checkForNotifications);
-applyPendingNotificationActions().then(function() {
-    if (savedData === null) {
-        return loadActivitiesFromIDB().then(function(idbActivities) {
-            if (Array.isArray(idbActivities) && idbActivities.length > 0 && myActivities.length === 0) {
-                myActivities = idbActivities.map(normalizeActivity).filter(Boolean);
-                try {
-                    localStorage.setItem("savedActivities", JSON.stringify(myActivities));
-                } catch (e) {}
-                rollOverRecurringActivities();
-                redrawAll();
-            }
-        });
-    }
-}).then(function() {
-    checkForNotifications();
-    syncPushRemindersNow();
+window.addEventListener("focus", function() {
+    applyPendingNotificationActions().then(checkForNotifications);
 });
+initialPersistenceLoad
+    .then(applyPendingNotificationActions)
+    .then(function() {
+        checkForNotifications();
+        syncPushRemindersNow();
+    });

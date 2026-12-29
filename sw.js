@@ -1,4 +1,4 @@
-const CACHE_NAME = "akoko-daily-v14";
+const CACHE_NAME = "akoko-daily-v15";
 const PENDING_ACTIONS_CACHE = "akoko-pending-actions";
 const APP_ASSETS = [
     "./",
@@ -151,12 +151,23 @@ self.addEventListener("notificationclick", function(event) {
                         clientList[i].postMessage(msg);
                     }
                 }
+                if (data.deviceId && (data.reminderId || data.activityKey)) {
+                    try {
+                        await fetch("/api/push-action", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                deviceId: data.deviceId,
+                                reminderId: data.reminderId || data.activityKey,
+                                action: action
+                            })
+                        });
+                    } catch (e) {}
+                }
                 return;
             }
 
-            if (action !== "cancel") {
-                await queuePendingNotificationAction(msg);
-            }
+            await queuePendingNotificationAction(msg);
             if (data.deviceId && (data.reminderId || data.activityKey)) {
                 try {
                     await fetch("/api/push-action", {
