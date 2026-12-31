@@ -15,10 +15,11 @@ module.exports = async function handler(req, res) {
     try {
         const body = await readJsonBody(req);
         const deviceId = typeof body.deviceId === "string" ? body.deviceId.trim() : "";
+        const uid = typeof body.uid === "string" ? body.uid.trim() : "";
         const reminderId = typeof body.reminderId === "string" ? body.reminderId.trim() : "";
         const action = typeof body.action === "string" ? body.action.trim() : "";
 
-        if (!/^[a-zA-Z0-9_-]{8,80}$/.test(deviceId) || !reminderId) {
+        if (!/^[a-zA-Z0-9_-]{8,80}$/.test(deviceId) || (!reminderId && !uid)) {
             return res.status(400).json({ ok: false, error: "Invalid deviceId or reminderId" });
         }
 
@@ -36,13 +37,18 @@ module.exports = async function handler(req, res) {
         const now = Date.now();
         const sentMap = record.sentMap && typeof record.sentMap === "object" ? record.sentMap : {};
         let updated = false;
+        const matchesReminder = (reminder) => Boolean(
+            reminder && (
+                (uid && reminder.uid === uid) ||
+                (reminderId && (reminder.id === reminderId || reminder.activityKey === reminderId))
+            )
+        );
 
         if (action === "snooze-5" || action === "snooze-10") {
             const mins = action === "snooze-5" ? 5 : 10;
             const nextTriggerAt = now + mins * 60000;
             for (const reminder of record.reminders) {
-                if (!reminder) continue;
-                if (reminder.id === reminderId || reminder.activityKey === reminderId) {
+                if (matchesReminder(reminder)) {
                     reminder.triggerAt = nextTriggerAt;
                     reminder.dueAt = nextTriggerAt;
                     reminder.sentAt = null;
@@ -50,10 +56,9 @@ module.exports = async function handler(req, res) {
                     updated = true;
                 }
             }
-        } else if (action === "done" || action === "cancel") {
+        } else if (action === "done" || action === "cancel" || action === "open") {
             for (const reminder of record.reminders) {
-                if (!reminder) continue;
-                if (reminder.id === reminderId || reminder.activityKey === reminderId) {
+                if (matchesReminder(reminder)) {
                     reminder.sentAt = now;
                     sentMap[reminder.id] = now;
                     updated = true;

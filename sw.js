@@ -1,4 +1,4 @@
-const CACHE_NAME = "akoko-daily-v15";
+const CACHE_NAME = "akoko-daily-v16";
 const PENDING_ACTIONS_CACHE = "akoko-pending-actions";
 const APP_ASSETS = [
     "./",
@@ -102,6 +102,7 @@ self.addEventListener("push", function(event) {
         data: {
             url: payload.url || "./",
             deviceId: payload.deviceId || "",
+            uid: payload.uid || "",
             reminderId: payload.reminderId || "",
             activityKey: payload.activityKey || "",
             tag: payload.tag || "akoko-push"
@@ -132,17 +133,19 @@ self.addEventListener("notificationclick", function(event) {
     const targetUrl = data.url || "./";
     const action = event.action || "";
 
+    const msg = {
+        type: "AKOKO_NOTIFY_ACTION",
+        action: action || "open",
+        uid: data.uid || "",
+        activityKey: data.activityKey || "",
+        reminderId: data.reminderId || "",
+        tag: event.notification.tag || data.tag || "",
+        actionAt: Date.now()
+    };
+
     if (action === "snooze-5" || action === "snooze-10" || action === "done" || action === "cancel") {
         event.waitUntil((async function() {
             const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-            const msg = {
-                type: "AKOKO_NOTIFY_ACTION",
-                action: action,
-                activityKey: data.activityKey || "",
-                reminderId: data.reminderId || "",
-                tag: event.notification.tag || data.tag || "",
-                actionAt: Date.now()
-            };
 
             if (clientList.length > 0) {
                 clientList[0].postMessage(msg);
@@ -151,13 +154,14 @@ self.addEventListener("notificationclick", function(event) {
                         clientList[i].postMessage(msg);
                     }
                 }
-                if (data.deviceId && (data.reminderId || data.activityKey)) {
+                if (data.deviceId && (data.uid || data.reminderId || data.activityKey)) {
                     try {
                         await fetch("/api/push-action", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({
                                 deviceId: data.deviceId,
+                                uid: data.uid || "",
                                 reminderId: data.reminderId || data.activityKey,
                                 action: action
                             })
@@ -168,13 +172,14 @@ self.addEventListener("notificationclick", function(event) {
             }
 
             await queuePendingNotificationAction(msg);
-            if (data.deviceId && (data.reminderId || data.activityKey)) {
+            if (data.deviceId && (data.uid || data.reminderId || data.activityKey)) {
                 try {
                     await fetch("/api/push-action", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
                             deviceId: data.deviceId,
+                            uid: data.uid || "",
                             reminderId: data.reminderId || data.activityKey,
                             action: action
                         })
@@ -185,16 +190,23 @@ self.addEventListener("notificationclick", function(event) {
         return;
     }
 
-    event.waitUntil(
-        self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(clientList) {
-            for (const client of clientList) {
-                if ("focus" in client) {
-                    return client.focus();
-                }
+    const isTestNotification = msg.tag === "akoko-test-push" || msg.tag === "akoko-test-notify";
+    event.waitUntil((async function() {
+        const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        if (!isTestNotification && (msg.uid || msg.activityKey || msg.reminderId || msg.tag)) {
+            if (clientList.length > 0) {
+                clientList[0].postMessage(msg);
+            } else {
+                await queuePendingNotificationAction(msg);
             }
-            if (self.clients.openWindow) {
-                return self.clients.openWindow(targetUrl);
+        }
+        for (const client of clientList) {
+            if ("focus" in client) {
+                return client.focus();
             }
-        })
-    );
+        }
+        if (self.clients.openWindow) {
+            return self.clients.openWindow(targetUrl);
+        }
+    })());
 });

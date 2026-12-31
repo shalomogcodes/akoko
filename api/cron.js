@@ -118,6 +118,7 @@ module.exports = async function handler(req, res) {
                     tag: reminder.tag || reminder.id,
                     url: "/",
                     deviceId,
+                    uid: reminder.uid || "",
                     reminderId: reminder.id,
                     activityKey: reminder.activityKey || reminder.id,
                     hasIncompleteChecklist: Boolean(reminder.hasIncompleteChecklist)

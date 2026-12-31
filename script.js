@@ -117,6 +117,13 @@ if (activityEndDateInput) {
     activityEndDateInput.addEventListener("input", updateDurationPreview);
 }
 
+function generateActivityUid() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+    }
+    return "act-" + Math.random().toString(36).slice(2) + "-" + Date.now().toString(36);
+}
+
 function normalizeActivity(raw) {
     if (!raw || typeof raw !== "object") return null;
     const name = String(raw.name || "").trim();
@@ -156,9 +163,11 @@ function normalizeActivity(raw) {
 
     const rawEndDate = String(raw.endDate || "").trim();
     const validEndDate = parseDateParts(rawEndDate) && rawEndDate > date ? rawEndDate : "";
+    const rawUid = typeof raw.uid === "string" ? raw.uid.trim() : "";
 
     const reminderNum = Number(raw.reminderMinutes);
     const activity = {
+        uid: rawUid || generateActivityUid(),
         name: name,
         date: date,
         time: String(raw.time || "").trim(),
@@ -1252,6 +1261,7 @@ function buildPushReminders() {
 
         reminders.push({
             id,
+            uid: activity.uid || "",
             activityKey: id,
             title,
             body,
@@ -1472,6 +1482,7 @@ function showDesktopNotification(title, body, tag, extraData = {}) {
         data: {
             url: "./",
             deviceId: getDeviceId(),
+            uid: extraData.uid || "",
             reminderId: extraData.activityKey || tag || "",
             activityKey: extraData.activityKey || "",
             tag: tag || ""
@@ -1513,6 +1524,7 @@ function sendNotification(title, body, activity) {
     const tag = activity ? getReminderTag(activity) : undefined;
     showDesktopNotification(title, body, tag, activity ? {
         withActions: true,
+        uid: activity.uid || "",
         activityKey: getActivityKey(activity),
         hasIncompleteChecklist: hasIncompleteChecklist(activity)
     } : {});
@@ -1671,7 +1683,8 @@ function rollOverRecurringActivities(now = new Date()) {
     myActivities.forEach(function(activity) {
         const repeat = activity.repeat || "None";
         const effectiveEnd = getEffectiveEndDate(activity);
-        if (activity.isCompleted || repeat === "None" || !activity.date || effectiveEnd >= todayString) {
+        const hasChecklist = Array.isArray(activity.subtasks) && activity.subtasks.length > 0;
+        if (activity.isCompleted || repeat === "None" || !activity.date || effectiveEnd >= todayString || hasChecklist) {
             return;
         }
 
@@ -1799,6 +1812,7 @@ function completeActivity(activity, customToastMessage = "") {
         );
 
         const nextActivity = {
+            uid: generateActivityUid(),
             name: activity.name,
             date: nextDateString,
             time: baseTime,
@@ -2474,7 +2488,7 @@ function importFromText(filename, text) {
         throw new Error("Please select a .json or .csv file");
     }
 
-    const existingKeys = new Set(myActivities.map(a => `${a.name}|${a.date}|${a.time}`));
+    const existingKeys = new Set(myActivities.map(a => `${a.name}|${a.date}|${a.endDate || ""}|${a.time}`));
     const newlyAdded = [];
 
     candidates.forEach(function(raw) {
@@ -2483,7 +2497,7 @@ function importFromText(filename, text) {
         if (!normalized.isCompleted && isActivityOverdue(normalized)) {
             normalized.notified = true;
         }
-        const key = `${normalized.name}|${normalized.date}|${normalized.time}`;
+        const key = `${normalized.name}|${normalized.date}|${normalized.endDate || ""}|${normalized.time}`;
         if (!existingKeys.has(key)) {
             existingKeys.add(key);
             myActivities.push(normalized);
@@ -2491,7 +2505,10 @@ function importFromText(filename, text) {
         }
     });
 
-    rollOverRecurringActivities();
+    if (didBackfillUid) {
+    saveActivities();
+}
+rollOverRecurringActivities();
     const addedCount = newlyAdded.filter(act => myActivities.includes(act)).length;
     saveActivities();
     redrawAll();
@@ -2856,7 +2873,15 @@ activityForm.addEventListener("submit", function (event) {
     if (editingIndex !== -1) {
         const originalActivity = myActivities[editingIndex];
         const wasReopen = isReopeningActivity || originalActivity.isCompleted;
+        const scheduleUnchanged = !wasReopen &&
+            activityDate === originalActivity.date &&
+            (activityEndDate || "") === (originalActivity.endDate || "") &&
+            activityTime === originalActivity.time &&
+            activityRepeat === (originalActivity.repeat || "None") &&
+            activityReminderMinutes === (originalActivity.reminderMinutes || 0);
+
         const updatedActivity = {
+            uid: originalActivity.uid || generateActivityUid(),
             name: activityName, date: activityDate, time: activityTime,
             category: activityCategory, priority: activityPriority,
             description: activityDescription, repeat: activityRepeat,
@@ -2867,6 +2892,14 @@ activityForm.addEventListener("submit", function (event) {
         };
         if (activityEndDate) {
             updatedActivity.endDate = activityEndDate;
+        }
+        if (scheduleUnchanged) {
+            if (originalActivity.baseDate) updatedActivity.baseDate = originalActivity.baseDate;
+            if (originalActivity.baseEndDate) updatedActivity.baseEndDate = originalActivity.baseEndDate;
+            if (originalActivity.baseTime) updatedActivity.baseTime = originalActivity.baseTime;
+            if (typeof originalActivity.baseReminderMinutes === "number") {
+                updatedActivity.baseReminderMinutes = originalActivity.baseReminderMinutes;
+            }
         }
         myActivities[editingIndex] = updatedActivity;
         if (wasReopen) {
@@ -2887,6 +2920,7 @@ activityForm.addEventListener("submit", function (event) {
         }
         const addActivity = () => {
             const newActivity = {
+                uid: generateActivityUid(),
                 name: activityName, date: activityDate, time: activityTime,
                 category: activityCategory, priority: activityPriority,
                 description: activityDescription, repeat: activityRepeat,
@@ -2938,11 +2972,13 @@ if (clearCompletedBtn) {
     });
 }
 
+let didBackfillUid = false;
 const savedData = localStorage.getItem("savedActivities");
 if (savedData) {
     try {
         const parsed = JSON.parse(savedData);
         if (Array.isArray(parsed)) {
+            didBackfillUid = parsed.some(raw => raw && typeof raw === "object" && !raw.uid);
             myActivities = parsed.map(normalizeActivity).filter(Boolean);
         }
     } catch (error) {
@@ -2953,10 +2989,26 @@ if (savedData) {
 if (navigator.storage && typeof navigator.storage.persist === "function") {
     navigator.storage.persist().catch(function() {});
 }
-function findActivityFromNotifyPayload(payload) {
+function findActivityFromNotifyPayload(payload, batchTargetMap = null) {
     if (!payload) return null;
+    const uid = payload.uid || "";
     const key = payload.activityKey || payload.reminderId || "";
     const tag = payload.tag || "";
+
+    if (uid) {
+        const byUid = myActivities.find(act => !act.isCompleted && act.uid === uid);
+        if (byUid) return byUid;
+    }
+    if (batchTargetMap) {
+        if (key && batchTargetMap.has(key)) {
+            const mapped = batchTargetMap.get(key);
+            if (mapped && myActivities.includes(mapped) && !mapped.isCompleted) return mapped;
+        }
+        if (tag && batchTargetMap.has(tag)) {
+            const mapped = batchTargetMap.get(tag);
+            if (mapped && myActivities.includes(mapped) && !mapped.isCompleted) return mapped;
+        }
+    }
     return myActivities.find(function(act) {
         if (act.isCompleted) return false;
         if (key && getActivityKey(act) === key) return true;
@@ -2965,9 +3017,28 @@ function findActivityFromNotifyPayload(payload) {
     }) || null;
 }
 
-function handleNotificationAction(payload) {
+function handleNotificationAction(payload, batchTargetMap = null) {
     if (!payload || !payload.action) return;
-    const target = findActivityFromNotifyPayload(payload);
+    const target = findActivityFromNotifyPayload(payload, batchTargetMap);
+    if (target && batchTargetMap) {
+        const key = payload.activityKey || payload.reminderId || "";
+        const tag = payload.tag || "";
+        if (key) batchTargetMap.set(key, target);
+        if (tag) batchTargetMap.set(tag, target);
+    }
+
+    if (payload.action === "open") {
+        if (target && !target.isCompleted) {
+            target.notified = true;
+            if (!activeDueActivities.includes(target)) {
+                activeDueActivities.push(target);
+                dueModalShownAt.set(target, Date.now());
+            }
+            saveActivities();
+            renderDueModalCards();
+        }
+        return;
+    }
 
     if (payload.action === "cancel") {
         stopAlarm(false);
@@ -3010,7 +3081,13 @@ function applyPendingNotificationActions() {
                     return cache.delete(req).then(function() { return entry; });
                 });
             })).then(function(entries) {
-                entries.filter(Boolean).forEach(handleNotificationAction);
+                const batchTargetMap = new Map();
+                entries
+                    .filter(Boolean)
+                    .sort(function(a, b) { return (a.actionAt || 0) - (b.actionAt || 0); })
+                    .forEach(function(entry) {
+                        handleNotificationAction(entry, batchTargetMap);
+                    });
             });
         });
     }).catch(function() {});
@@ -3024,6 +3101,9 @@ if ("serviceWorker" in navigator) {
     });
 }
 
+if (didBackfillUid) {
+    saveActivities();
+}
 rollOverRecurringActivities();
 redrawAll();
 const initialPersistenceLoad = savedData === null
@@ -3033,7 +3113,10 @@ const initialPersistenceLoad = savedData === null
             try {
                 localStorage.setItem("savedActivities", JSON.stringify(myActivities));
             } catch (e) {}
-            rollOverRecurringActivities();
+            if (didBackfillUid) {
+    saveActivities();
+}
+rollOverRecurringActivities();
             redrawAll();
         }
     })
