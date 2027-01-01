@@ -2280,13 +2280,24 @@ function computeSmartScore(activity, now = new Date()) {
         reasons.push({ text: ctx.reasonText, type: "context" });
     }
 
+    let fitsCurrentTime = false;
     if (activity.time) {
         const schedHour = parseInt(convertTo24Hour(activity.time).split(":")[0], 10);
         if (Number.isFinite(schedHour)) {
             const schedCtx = getTimeOfDayContextForHour(schedHour);
+            const withinTwoHours = Boolean(dueDt && Math.abs(now.getTime() - dueDt.getTime()) <= 2 * 60 * 60 * 1000);
             if (schedCtx.id === ctx.id) {
                 score += 25;
+                fitsCurrentTime = true;
                 reasons.push({ text: "🕒 Fits Current Time of Day", type: "context" });
+            } else if (withinTwoHours) {
+                fitsCurrentTime = true;
+                if (dueDt.getTime() <= now.getTime()) {
+                    score -= 20;
+                    reasons.push({ text: `🕰️ Set for ${schedCtx.shortLabel}`, type: "offhours" });
+                } else {
+                    reasons.push({ text: "⏰ Coming up next", type: "urgency" });
+                }
             } else if (dueDt && dueDt.getTime() <= now.getTime()) {
                 const hoursPast = (now.getTime() - dueDt.getTime()) / (60 * 60 * 1000);
                 const penalty = hoursPast > 4 ? 50 : 20;
@@ -2297,9 +2308,11 @@ function computeSmartScore(activity, now = new Date()) {
                 reasons.push({ text: `🕰️ Scheduled for ${schedCtx.shortLabel}`, type: "offhours" });
             }
         }
+    } else {
+        fitsCurrentTime = ctx.bonusCategories.includes(category) || ctx.id === "morning-prep";
     }
 
-    return { score, reasons, overdue, today };
+    return { score, reasons, overdue, today, fitsCurrentTime };
 }
 
 function syncSmartPanelUI() {
@@ -2344,9 +2357,10 @@ function renderSmartSchedule(now = new Date()) {
 
     smartScheduleListEl.innerHTML = "";
     const priorityRank = { High: 0, Medium: 1, Low: 2 };
-    const ranked = myActivities
-        .filter(act => !act.isCompleted)
+    const activeActivities = myActivities.filter(act => !act.isCompleted);
+    const ranked = activeActivities
         .map(act => ({ activity: act, evalData: computeSmartScore(act, now) }))
+        .filter(entry => entry.evalData.fitsCurrentTime)
         .sort(function(a, b) {
             if (b.evalData.score !== a.evalData.score) {
                 return b.evalData.score - a.evalData.score;
@@ -2363,7 +2377,9 @@ function renderSmartSchedule(now = new Date()) {
     if (ranked.length === 0) {
         const emptyLi = document.createElement("li");
         emptyLi.className = "smart-empty-state";
-        emptyLi.textContent = "All caught up! Add an activity to see smart priority recommendations.";
+        emptyLi.textContent = activeActivities.length === 0
+            ? "All caught up! Add an activity to see smart priority recommendations."
+            : `No tasks scheduled for ${ctx.label}. Earlier or off-hours tasks remain in Overdue / Today below.`;
         smartScheduleListEl.appendChild(emptyLi);
         return;
     }
