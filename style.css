@@ -840,6 +840,10 @@ body.dark-mode .smart-score-pill {
 body.dark-mode .smart-reason-chip.context {
     color: #55efc4;
 }
+.smart-reason-chip.offhours {
+    opacity: 0.72;
+    border-style: dashed;
+}
 .smart-item-actions {
     display: flex;
     flex-wrap: wrap;

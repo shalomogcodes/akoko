@@ -2189,12 +2189,12 @@ const smartScheduleBodyEl = document.getElementById("smart-schedule-body");
 const smartScheduleListEl = document.getElementById("smart-schedule-list");
 let isSmartPanelCollapsed = localStorage.getItem("akokoSmartCollapsed") === "true";
 
-function getTimeOfDayContext(now = new Date()) {
-    const hour = now.getHours();
+function getTimeOfDayContextForHour(hour) {
     if (hour >= 8 && hour < 17) {
         return {
             id: "work-school",
             label: "💼 Work & School Hours (8 AM–5 PM)",
+            shortLabel: "Work & School hours",
             bonusCategories: ["Work", "School"],
             bonus: 25,
             reasonText: "💼 Work & School Window"
@@ -2204,6 +2204,7 @@ function getTimeOfDayContext(now = new Date()) {
         return {
             id: "personal-health",
             label: "🌿 Personal & Health Hours (5 PM–9 PM)",
+            shortLabel: "Personal & Health hours",
             bonusCategories: ["Personal", "Health"],
             bonus: 25,
             reasonText: "🌿 Personal & Health Window"
@@ -2213,6 +2214,7 @@ function getTimeOfDayContext(now = new Date()) {
         return {
             id: "night-relax",
             label: "🌙 Relax Hours (9 PM–6 AM)",
+            shortLabel: "Relax hours",
             bonusCategories: ["Personal"],
             bonus: 25,
             reasonText: "🌙 Personal (Relax) Window"
@@ -2221,10 +2223,15 @@ function getTimeOfDayContext(now = new Date()) {
     return {
         id: "morning-prep",
         label: "🌅 Morning Window (6 AM–8 AM)",
+        shortLabel: "Morning hours",
         bonusCategories: [],
         bonus: 0,
         reasonText: ""
     };
+}
+
+function getTimeOfDayContext(now = new Date()) {
+    return getTimeOfDayContextForHour(now.getHours());
 }
 
 function computeSmartScore(activity, now = new Date()) {
@@ -2232,6 +2239,8 @@ function computeSmartScore(activity, now = new Date()) {
     const reasons = [];
     const overdue = isActivityOverdue(activity, now);
     const today = isActivityToday(activity, now);
+    const todayString = formatDateString(now);
+    const dueDt = getActivityDateTime(activity);
 
     // 1. Urgency
     if (overdue) {
@@ -2239,15 +2248,13 @@ function computeSmartScore(activity, now = new Date()) {
         reasons.push({ text: "🔥 Overdue", type: "urgency" });
     } else if (today) {
         score += 20;
-        reasons.push({ text: "📅 Due Today", type: "urgency" });
-        if (activity.time) {
-            const dueDt = getActivityDateTime(activity);
-            if (dueDt) {
-                const diffMs = dueDt.getTime() - now.getTime();
-                if (diffMs >= 0 && diffMs <= 2 * 60 * 60 * 1000) {
-                    score += 10;
-                    reasons.push({ text: "⏰ Coming up soon", type: "urgency" });
-                }
+        const isOngoingChecklist = Array.isArray(activity.subtasks) && activity.subtasks.length > 0 && activity.date < todayString;
+        reasons.push({ text: isOngoingChecklist ? "📋 Active Checklist" : "📅 Due Today", type: "urgency" });
+        if (activity.time && dueDt) {
+            const diffMs = dueDt.getTime() - now.getTime();
+            if (diffMs >= 0 && diffMs <= 2 * 60 * 60 * 1000) {
+                score += 10;
+                reasons.push({ text: "⏰ Coming up soon", type: "urgency" });
             }
         }
     }
@@ -2265,12 +2272,31 @@ function computeSmartScore(activity, now = new Date()) {
         reasons.push({ text: "🟢 Low Priority", type: "priority" });
     }
 
-    // 3. Time-of-Day Context
+    // 3. Time-of-Day Context (category window + scheduled activity time correlation)
     const ctx = getTimeOfDayContext(now);
     const category = activity.category || "Personal";
     if (ctx.bonus > 0 && ctx.bonusCategories.includes(category)) {
         score += ctx.bonus;
         reasons.push({ text: ctx.reasonText, type: "context" });
+    }
+
+    if (activity.time) {
+        const schedHour = parseInt(convertTo24Hour(activity.time).split(":")[0], 10);
+        if (Number.isFinite(schedHour)) {
+            const schedCtx = getTimeOfDayContextForHour(schedHour);
+            if (schedCtx.id === ctx.id) {
+                score += 25;
+                reasons.push({ text: "🕒 Fits Current Time of Day", type: "context" });
+            } else if (dueDt && dueDt.getTime() <= now.getTime()) {
+                const hoursPast = (now.getTime() - dueDt.getTime()) / (60 * 60 * 1000);
+                const penalty = hoursPast > 4 ? 50 : 20;
+                score -= penalty;
+                reasons.push({ text: `🕰️ Set for ${schedCtx.shortLabel}`, type: "offhours" });
+            } else if (activity.date <= todayString) {
+                score -= 15;
+                reasons.push({ text: `🕰️ Scheduled for ${schedCtx.shortLabel}`, type: "offhours" });
+            }
+        }
     }
 
     return { score, reasons, overdue, today };
