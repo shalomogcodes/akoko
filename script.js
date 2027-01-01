@@ -2197,7 +2197,7 @@ function getTimeOfDayContext(now = new Date()) {
             label: "💼 Work & School Hours (8 AM–5 PM)",
             bonusCategories: ["Work", "School"],
             bonus: 25,
-            reasonText: "💼 Work & School Window (+25)"
+            reasonText: "💼 Work & School Window"
         };
     }
     if (hour >= 17 && hour < 21) {
@@ -2206,7 +2206,7 @@ function getTimeOfDayContext(now = new Date()) {
             label: "🌿 Personal & Health Hours (5 PM–9 PM)",
             bonusCategories: ["Personal", "Health"],
             bonus: 25,
-            reasonText: "🌿 Personal & Health Window (+25)"
+            reasonText: "🌿 Personal & Health Window"
         };
     }
     if (hour >= 21 || hour < 6) {
@@ -2215,7 +2215,7 @@ function getTimeOfDayContext(now = new Date()) {
             label: "🌙 Relax Hours (9 PM–6 AM)",
             bonusCategories: ["Personal"],
             bonus: 25,
-            reasonText: "🌙 Personal (Relax) Window (+25)"
+            reasonText: "🌙 Personal (Relax) Window"
         };
     }
     return {
@@ -2236,17 +2236,17 @@ function computeSmartScore(activity, now = new Date()) {
     // 1. Urgency
     if (overdue) {
         score += 50;
-        reasons.push({ text: "🔥 Overdue (+50)", type: "urgency" });
+        reasons.push({ text: "🔥 Overdue", type: "urgency" });
     } else if (today) {
         score += 20;
-        reasons.push({ text: "📅 Due Today (+20)", type: "urgency" });
+        reasons.push({ text: "📅 Due Today", type: "urgency" });
         if (activity.time) {
             const dueDt = getActivityDateTime(activity);
             if (dueDt) {
                 const diffMs = dueDt.getTime() - now.getTime();
                 if (diffMs >= 0 && diffMs <= 2 * 60 * 60 * 1000) {
                     score += 10;
-                    reasons.push({ text: "⏰ Coming up soon (+10)", type: "urgency" });
+                    reasons.push({ text: "⏰ Coming up soon", type: "urgency" });
                 }
             }
         }
@@ -2256,13 +2256,13 @@ function computeSmartScore(activity, now = new Date()) {
     const priority = activity.priority || "Medium";
     if (priority === "High") {
         score += 30;
-        reasons.push({ text: "🔴 High Priority (+30)", type: "priority" });
+        reasons.push({ text: "🔴 High Priority", type: "priority" });
     } else if (priority === "Medium") {
         score += 15;
-        reasons.push({ text: "🟡 Medium Priority (+15)", type: "priority" });
+        reasons.push({ text: "🟡 Medium Priority", type: "priority" });
     } else {
         score += 5;
-        reasons.push({ text: "🟢 Low Priority (+5)", type: "priority" });
+        reasons.push({ text: "🟢 Low Priority", type: "priority" });
     }
 
     // 3. Time-of-Day Context
@@ -2366,12 +2366,7 @@ function renderSmartSchedule(now = new Date()) {
         rankTitle.appendChild(rankBadge);
         rankTitle.appendChild(titleEl);
 
-        const scorePill = document.createElement("span");
-        scorePill.className = "smart-score-pill";
-        scorePill.textContent = `${evalData.score} pts`;
-
         topRow.appendChild(rankTitle);
-        topRow.appendChild(scorePill);
 
         const metaRow = document.createElement("div");
         metaRow.className = "smart-item-meta";
