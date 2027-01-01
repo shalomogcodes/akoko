@@ -2182,13 +2182,271 @@ function convertTo24Hour(time12) {
 }
 
 const sortSelect = document.getElementById("sort-by");
+const smartContextBadgeEl = document.getElementById("smart-context-badge");
+const smartSortToggleBtn = document.getElementById("smart-sort-toggle-btn");
+const smartCollapseBtn = document.getElementById("smart-collapse-btn");
+const smartScheduleBodyEl = document.getElementById("smart-schedule-body");
+const smartScheduleListEl = document.getElementById("smart-schedule-list");
+let isSmartPanelCollapsed = localStorage.getItem("akokoSmartCollapsed") === "true";
 
-function sortActivities(activities) {
+function getTimeOfDayContext(now = new Date()) {
+    const hour = now.getHours();
+    if (hour >= 8 && hour < 17) {
+        return {
+            id: "work-school",
+            label: "💼 Work & School Hours (8 AM–5 PM)",
+            bonusCategories: ["Work", "School"],
+            bonus: 25,
+            reasonText: "💼 Work & School Window (+25)"
+        };
+    }
+    if (hour >= 17 && hour < 21) {
+        return {
+            id: "personal-health",
+            label: "🌿 Personal & Health Hours (5 PM–9 PM)",
+            bonusCategories: ["Personal", "Health"],
+            bonus: 25,
+            reasonText: "🌿 Personal & Health Window (+25)"
+        };
+    }
+    if (hour >= 21 || hour < 6) {
+        return {
+            id: "night-relax",
+            label: "🌙 Relax Hours (9 PM–6 AM)",
+            bonusCategories: ["Personal"],
+            bonus: 25,
+            reasonText: "🌙 Personal (Relax) Window (+25)"
+        };
+    }
+    return {
+        id: "morning-prep",
+        label: "🌅 Morning Window (6 AM–8 AM)",
+        bonusCategories: [],
+        bonus: 0,
+        reasonText: ""
+    };
+}
+
+function computeSmartScore(activity, now = new Date()) {
+    let score = 0;
+    const reasons = [];
+    const overdue = isActivityOverdue(activity, now);
+    const today = isActivityToday(activity, now);
+
+    // 1. Urgency
+    if (overdue) {
+        score += 50;
+        reasons.push({ text: "🔥 Overdue (+50)", type: "urgency" });
+    } else if (today) {
+        score += 20;
+        reasons.push({ text: "📅 Due Today (+20)", type: "urgency" });
+        if (activity.time) {
+            const dueDt = getActivityDateTime(activity);
+            if (dueDt) {
+                const diffMs = dueDt.getTime() - now.getTime();
+                if (diffMs >= 0 && diffMs <= 2 * 60 * 60 * 1000) {
+                    score += 10;
+                    reasons.push({ text: "⏰ Coming up soon (+10)", type: "urgency" });
+                }
+            }
+        }
+    }
+
+    // 2. Priority
+    const priority = activity.priority || "Medium";
+    if (priority === "High") {
+        score += 30;
+        reasons.push({ text: "🔴 High Priority (+30)", type: "priority" });
+    } else if (priority === "Medium") {
+        score += 15;
+        reasons.push({ text: "🟡 Medium Priority (+15)", type: "priority" });
+    } else {
+        score += 5;
+        reasons.push({ text: "🟢 Low Priority (+5)", type: "priority" });
+    }
+
+    // 3. Time-of-Day Context
+    const ctx = getTimeOfDayContext(now);
+    const category = activity.category || "Personal";
+    if (ctx.bonus > 0 && ctx.bonusCategories.includes(category)) {
+        score += ctx.bonus;
+        reasons.push({ text: ctx.reasonText, type: "context" });
+    }
+
+    return { score, reasons, overdue, today };
+}
+
+function syncSmartPanelUI() {
+    if (smartScheduleBodyEl) {
+        smartScheduleBodyEl.classList.toggle("collapsed", isSmartPanelCollapsed);
+    }
+    if (smartCollapseBtn) {
+        smartCollapseBtn.textContent = isSmartPanelCollapsed ? "Show" : "Hide";
+        smartCollapseBtn.setAttribute("aria-expanded", String(!isSmartPanelCollapsed));
+    }
+    if (smartSortToggleBtn && sortSelect) {
+        const isSmartSort = sortSelect.value === "smart";
+        smartSortToggleBtn.classList.toggle("active", isSmartSort);
+        smartSortToggleBtn.textContent = isSmartSort ? "⚡ Smart Sort: ON" : "⚡ Smart Sort";
+    }
+}
+
+function focusActivityCardByUid(uid) {
+    if (!uid) return;
+    const escapedUid = (window.CSS && typeof window.CSS.escape === "function")
+        ? window.CSS.escape(uid)
+        : uid.replace(/"/g, '\\"');
+    const card = document.querySelector(`.activity-card[data-uid="${escapedUid}"]`);
+    if (!card) {
+        showToast("Card is currently hidden by search/filters.");
+        return;
+    }
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.add("smart-highlight");
+    setTimeout(function() {
+        card.classList.remove("smart-highlight");
+    }, 1800);
+}
+
+function renderSmartSchedule(now = new Date()) {
+    const ctx = getTimeOfDayContext(now);
+    if (smartContextBadgeEl) {
+        smartContextBadgeEl.textContent = ctx.label;
+    }
+    syncSmartPanelUI();
+    if (!smartScheduleListEl) return;
+
+    smartScheduleListEl.innerHTML = "";
+    const priorityRank = { High: 0, Medium: 1, Low: 2 };
+    const ranked = myActivities
+        .filter(act => !act.isCompleted)
+        .map(act => ({ activity: act, evalData: computeSmartScore(act, now) }))
+        .sort(function(a, b) {
+            if (b.evalData.score !== a.evalData.score) {
+                return b.evalData.score - a.evalData.score;
+            }
+            const endA = getEffectiveEndDate(a.activity);
+            const endB = getEffectiveEndDate(b.activity);
+            if (endA !== endB) return endA < endB ? -1 : 1;
+            const timeA = convertTo24Hour(a.activity.time);
+            const timeB = convertTo24Hour(b.activity.time);
+            if (timeA !== timeB) return timeA < timeB ? -1 : 1;
+            return (priorityRank[a.activity.priority] ?? 3) - (priorityRank[b.activity.priority] ?? 3);
+        });
+
+    if (ranked.length === 0) {
+        const emptyLi = document.createElement("li");
+        emptyLi.className = "smart-empty-state";
+        emptyLi.textContent = "All caught up! Add an activity to see smart priority recommendations.";
+        smartScheduleListEl.appendChild(emptyLi);
+        return;
+    }
+
+    const rankLabels = ["#1 Do Now", "#2 Next", "#3 Up Next"];
+    ranked.slice(0, 3).forEach(function(entry, idx) {
+        const act = entry.activity;
+        const evalData = entry.evalData;
+
+        const li = document.createElement("li");
+        li.className = "smart-item";
+
+        const topRow = document.createElement("div");
+        topRow.className = "smart-item-top";
+
+        const rankTitle = document.createElement("div");
+        rankTitle.className = "smart-rank-title";
+
+        const rankBadge = document.createElement("span");
+        rankBadge.className = "smart-rank-badge" + (idx === 0 ? " rank-1" : "");
+        rankBadge.textContent = rankLabels[idx] || `#${idx + 1}`;
+
+        const titleEl = document.createElement("strong");
+        titleEl.textContent = act.name;
+
+        rankTitle.appendChild(rankBadge);
+        rankTitle.appendChild(titleEl);
+
+        const scorePill = document.createElement("span");
+        scorePill.className = "smart-score-pill";
+        scorePill.textContent = `${evalData.score} pts`;
+
+        topRow.appendChild(rankTitle);
+        topRow.appendChild(scorePill);
+
+        const metaRow = document.createElement("div");
+        metaRow.className = "smart-item-meta";
+        const dateLabel = (act.endDate && act.endDate > act.date) ? `${act.date} → ${act.endDate}` : act.date;
+        const timeText = act.time ? `${dateLabel} at ${act.time}` : dateLabel;
+        metaRow.textContent = `🏷️ ${act.category || "Personal"} · ${act.priority || "Medium"} · 📅 ${timeText}`;
+
+        const reasonsRow = document.createElement("div");
+        reasonsRow.className = "smart-reasons-row";
+        evalData.reasons.forEach(function(reason) {
+            const chip = document.createElement("span");
+            chip.className = "smart-reason-chip " + reason.type;
+            chip.textContent = reason.text;
+            reasonsRow.appendChild(chip);
+        });
+
+        const actionsRow = document.createElement("div");
+        actionsRow.className = "smart-item-actions";
+
+        const focusBtn = document.createElement("button");
+        focusBtn.type = "button";
+        focusBtn.className = "smart-focus-btn";
+        focusBtn.textContent = "🔎 View Task";
+        focusBtn.addEventListener("click", function() {
+            focusActivityCardByUid(act.uid);
+        });
+
+        const doneBtn = document.createElement("button");
+        doneBtn.type = "button";
+        doneBtn.className = "smart-done-btn";
+        doneBtn.textContent = "✅ Done";
+        if (hasIncompleteChecklist(act)) {
+            doneBtn.disabled = true;
+            doneBtn.title = "Complete all checklist items first";
+        }
+        doneBtn.addEventListener("click", function() {
+            confirmDoneActivity(act);
+        });
+
+        actionsRow.appendChild(focusBtn);
+        actionsRow.appendChild(doneBtn);
+
+        li.appendChild(topRow);
+        li.appendChild(metaRow);
+        li.appendChild(reasonsRow);
+        li.appendChild(actionsRow);
+        smartScheduleListEl.appendChild(li);
+    });
+}
+
+if (smartSortToggleBtn && sortSelect) {
+    smartSortToggleBtn.addEventListener("click", function() {
+        sortSelect.value = sortSelect.value === "smart" ? "time" : "smart";
+        redrawAll();
+    });
+}
+if (smartCollapseBtn) {
+    smartCollapseBtn.addEventListener("click", function() {
+        isSmartPanelCollapsed = !isSmartPanelCollapsed;
+        try {
+            localStorage.setItem("akokoSmartCollapsed", String(isSmartPanelCollapsed));
+        } catch (e) {}
+        syncSmartPanelUI();
+    });
+}
+
+function sortActivities(activities, now = new Date()) {
     const sortBy = sortSelect ? sortSelect.value : "time";
     const priorityRank = { High: 0, Medium: 1, Low: 2 };
 
     return activities.sort(function(a, b) {
-        if (sortBy === "priority") {
+        if (sortBy === "smart") {
+            const scoreDiff = computeSmartScore(b, now).score - computeSmartScore(a, now).score;
+            if (scoreDiff !== 0) return scoreDiff;
+        } else if (sortBy === "priority") {
             const rankA = priorityRank[a.priority] ?? 3;
             const rankB = priorityRank[b.priority] ?? 3;
             if (rankA !== rankB) return rankA - rankB;
@@ -2298,11 +2556,12 @@ function redrawAll() {
     const upcomingActivities = uncompleted.filter(act => act.date > todayString).filter(matchesFilter);
     const filteredCompleted = completed.filter(matchesFilter);
 
-    sortActivities(overdue);
-    sortActivities(todaysActivities);
-    sortActivities(upcomingActivities);
-    sortActivities(filteredCompleted);
+    sortActivities(overdue, now);
+    sortActivities(todaysActivities, now);
+    sortActivities(upcomingActivities, now);
+    sortActivities(filteredCompleted, now);
 
+    renderSmartSchedule(now);
     overdue.forEach(function(activity) { drawActivity(activity, "overdue-list", true); });
     todaysActivities.forEach(function(activity) { drawActivity(activity, "today-list", false); });
     upcomingActivities.forEach(function(activity) { drawActivity(activity, "upcoming-list", false); });
@@ -2624,6 +2883,9 @@ function drawActivity(activity, targetListId, isOverdue = false) {
 
     const card = document.createElement("li");
     card.className = "activity-card";
+    if (activity.uid) {
+        card.setAttribute("data-uid", activity.uid);
+    }
     
     if (isCompleted) {
         card.style.opacity = "0.65";

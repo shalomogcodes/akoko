@@ -40,6 +40,12 @@
         </div>
 
         <nav class="sidebar-nav" aria-label="Activity Sections">
+            <a href="#smart-schedule" class="sidebar-link" data-section="smart-schedule">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                </svg>
+                <span class="sidebar-label">Smart Schedule</span>
+            </a>
             <a href="#overdue" class="sidebar-link" data-section="overdue">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
@@ -243,10 +249,29 @@
                     </select>
                     <select id="sort-by" aria-label="Sort activities">
                         <option value="time">Sort: Time</option>
+                        <option value="smart">Sort: Smart Priority</option>
                         <option value="priority">Sort: Priority</option>
                         <option value="name">Sort: Name (A-Z)</option>
                     </select>
                 </div>
+
+                <!-- Smart Scheduling Assistant Card -->
+                <section id="smart-schedule" class="smart-schedule-card" aria-label="Smart Schedule Recommendations">
+                    <div class="smart-schedule-header">
+                        <div class="smart-title-group">
+                            <h3>🎯 Smart Schedule</h3>
+                            <span id="smart-context-badge" class="smart-context-badge">Detecting time window...</span>
+                        </div>
+                        <div class="smart-header-actions">
+                            <button type="button" id="smart-sort-toggle-btn" class="smart-sort-btn">⚡ Smart Sort</button>
+                            <button type="button" id="smart-collapse-btn" class="smart-collapse-btn" aria-expanded="true" title="Collapse Smart Schedule">Hide</button>
+                        </div>
+                    </div>
+                    <div id="smart-schedule-body" class="smart-schedule-body">
+                        <p class="smart-schedule-hint">Ranked by <strong>Urgency (Overdue)</strong>, <strong>Priority</strong>, and <strong>Time-of-Day Context</strong>.</p>
+                        <ul id="smart-schedule-list" class="smart-schedule-list"></ul>
+                    </div>
+                </section>
 
                 <h2 id="overdue">Overdue Activities</h2>
                 <ul id="overdue-list"></ul>

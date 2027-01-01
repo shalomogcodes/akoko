@@ -671,6 +671,211 @@ h2 {
     transform: translateY(-1px);
 }
 
+/* === SMART SCHEDULING CARD === */
+.smart-schedule-card {
+    background-color: var(--card-bg);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin: 0 0 22px 0;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+    border-left: 5px solid var(--heading-color);
+    transition: background-color 0.3s ease;
+}
+.smart-schedule-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.smart-title-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.smart-title-group h3 {
+    margin: 0;
+    font-size: 16px;
+    color: var(--heading-color);
+}
+.smart-context-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background-color: var(--subtle-bg);
+    color: var(--heading-color);
+    border: 1px solid var(--input-border);
+}
+.smart-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.smart-sort-btn, .smart-collapse-btn {
+    border: 1px solid var(--input-border);
+    background-color: var(--input-bg);
+    color: var(--text-color);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.smart-sort-btn.active {
+    background-color: var(--heading-color);
+    color: #ffffff;
+    border-color: var(--heading-color);
+}
+.smart-sort-btn:hover, .smart-collapse-btn:hover {
+    transform: translateY(-1px);
+    opacity: 0.92;
+}
+.smart-schedule-body {
+    margin-top: 12px;
+}
+.smart-schedule-body.collapsed {
+    display: none;
+}
+.smart-schedule-hint {
+    margin: 0 0 10px 0;
+    font-size: 12px;
+    color: var(--details-text);
+}
+.smart-schedule-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.smart-empty-state {
+    font-size: 13px;
+    color: var(--details-text);
+    background-color: var(--subtle-bg);
+    padding: 12px;
+    border-radius: 8px;
+    text-align: center;
+}
+.smart-item {
+    background-color: var(--subtle-bg);
+    border: 1px solid var(--input-border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.smart-item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.smart-rank-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.smart-rank-badge {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background-color: var(--heading-color);
+    color: #ffffff;
+}
+.smart-rank-badge.rank-1 {
+    background: linear-gradient(135deg, #e67e22, #d63031);
+}
+.smart-score-pill {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background-color: rgba(113, 39, 242, 0.14);
+    color: var(--heading-color);
+}
+body.dark-mode .smart-score-pill {
+    background-color: rgba(179, 136, 255, 0.2);
+    color: #d7c3ff;
+}
+.smart-item-meta {
+    font-size: 12px;
+    color: var(--details-text);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.smart-reasons-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.smart-reason-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background-color: var(--card-bg);
+    color: var(--text-color);
+    border: 1px solid var(--input-border);
+}
+.smart-reason-chip.urgency {
+    border-color: rgba(230, 126, 34, 0.65);
+    color: #e67e22;
+}
+.smart-reason-chip.context {
+    border-color: rgba(0, 184, 148, 0.55);
+    color: #00a383;
+}
+body.dark-mode .smart-reason-chip.context {
+    color: #55efc4;
+}
+.smart-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.smart-item-actions button {
+    padding: 6px 11px;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.smart-item-actions button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    opacity: 0.92;
+}
+.smart-item-actions button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.smart-focus-btn {
+    background-color: var(--input-bg);
+    color: var(--text-color);
+    border: 1px solid var(--input-border) !important;
+}
+.smart-done-btn {
+    background-color: #4CAF50;
+    color: #ffffff;
+}
+.activity-card.smart-highlight {
+    box-shadow: 0 0 0 3px rgba(113, 39, 242, 0.55), 0 8px 20px rgba(0, 0, 0, 0.25);
+    transform: translateX(4px);
+}
+
 /* === ACTIVITY CARDS === */
 .activity-card {
     background-color: var(--card-bg);
@@ -1003,6 +1208,7 @@ body.dark-mode .stat-box.upcoming .stat-number { color: #b388ff; }
     .activity-buttons button,
     .modal-buttons button,
     .sidebar-menu-btn,
+    .smart-item-actions button,
     #search-input,
     #filter-category,
     #filter-priority,
